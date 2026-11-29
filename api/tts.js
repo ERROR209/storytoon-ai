@@ -22,7 +22,6 @@ function escapeXml(str) {
 }
 
 function getNaturalVoiceConfig(char = 'hero', emotion = 'normal') {
-  // Natural human prosody: subtle pitch & rate so voices NEVER sound robotic!
   let voice = 'hi-IN-MadhurNeural';
   let lang = 'hi-IN';
   let pitch = '+0Hz';
@@ -31,31 +30,36 @@ function getNaturalVoiceConfig(char = 'hero', emotion = 'normal') {
   if (char === 'bro') {
     voice = 'en-IN-PrabhatNeural';
     lang = 'en-IN';
-    pitch = '+4Hz';
+    pitch = '+3Hz';
     rate = '+4%';
-  } else if (char === 'gf' || char === 'sister') {
+  } else if (char === 'gf') {
     voice = 'en-IN-NeerjaNeural';
     lang = 'en-IN';
-    pitch = char === 'sister' ? '+6Hz' : '+2Hz';
+    pitch = '+2Hz';
     rate = '+3%';
+  } else if (char === 'sister') {
+    voice = 'hi-IN-SwaraNeural';
+    lang = 'hi-IN';
+    pitch = '+5Hz';
+    rate = '+5%';
   } else if (char === 'mom' || char === 'bhabhi') {
     voice = 'hi-IN-SwaraNeural';
     lang = 'hi-IN';
-    pitch = '-2Hz';
+    pitch = '-3Hz';
     rate = '+0%';
   } else if (char === 'villain') {
     voice = 'hi-IN-MadhurNeural';
     lang = 'hi-IN';
-    pitch = '-8Hz';
+    pitch = '-9Hz';
     rate = '-2%';
   }
 
   if (emotion === 'angry') {
     rate = '+7%';
-    pitch = char === 'villain' ? '-5Hz' : '+6Hz';
+    pitch = char === 'villain' ? '-6Hz' : '+5Hz';
   } else if (emotion === 'shocked' || emotion === 'sweat') {
     rate = '+6%';
-    pitch = '+7Hz';
+    pitch = '+6Hz';
   } else if (emotion === 'crying') {
     rate = '-6%';
     pitch = '-5Hz';
@@ -128,7 +132,17 @@ function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
 
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '') {
   if (!sarvamKey) throw new Error('Missing Sarvam API key');
-  const speakerMap = {
+  const v3Speakers = {
+    hero: 'shubh',
+    bro: 'aditya',
+    villain: 'rahul',
+    npc: 'amit',
+    gf: 'priya',
+    sister: 'neha',
+    mom: 'pooja',
+    bhabhi: 'kavya'
+  };
+  const v2Speakers = {
     hero: 'abhilash',
     bro: 'karun',
     villain: 'hitesh',
@@ -138,43 +152,50 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
     mom: 'manisha',
     bhabhi: 'manisha'
   };
-  const speaker = speakerMap[char] || 'abhilash';
-  const pitch = char === 'villain' ? -0.10 : (char === 'bro' ? 0.06 : 0.0);
   const pace = emotion === 'angry' ? 1.08 : (emotion === 'crying' ? 0.94 : 1.02);
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 11000);
-  try {
-    const res = await fetch('https://api.sarvam.ai/text-to-speech', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'api-subscription-key': sarvamKey
-      },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        inputs: [text],
-        target_language_code: 'hi-IN',
-        speaker,
-        pitch,
-        pace,
-        loudness: 1.2,
-        speech_sample_rate: 24000,
-        enable_preprocessing: true,
-        model: 'bulbul:v2'
-      })
-    });
-    if (!res.ok) {
-      const errTxt = await res.text().catch(() => '');
-      throw new Error(`Sarvam HTTP ${res.status}: ${errTxt.slice(0, 80)}`);
+  for (const model of ['bulbul:v3', 'bulbul:v2']) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const body = model === 'bulbul:v3'
+        ? {
+            text,
+            target_language_code: 'hi-IN',
+            speaker: v3Speakers[char] || 'shubh',
+            pace,
+            speech_sample_rate: 24000,
+            model: 'bulbul:v3'
+          }
+        : {
+            inputs: [text],
+            target_language_code: 'hi-IN',
+            speaker: v2Speakers[char] || 'abhilash',
+            pace,
+            loudness: 1.2,
+            speech_sample_rate: 24000,
+            enable_preprocessing: true,
+            model: 'bulbul:v2'
+          };
+
+      const res = await fetch('https://api.sarvam.ai/text-to-speech', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-subscription-key': sarvamKey
+        },
+        signal: ctrl.signal,
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const b64 = data.audios && data.audios[0];
+      if (b64) return { buffer: Buffer.from(b64, 'base64'), mime: 'audio/wav' };
+    } finally {
+      clearTimeout(timer);
     }
-    const data = await res.json();
-    const b64 = data.audios && data.audios[0];
-    if (!b64) throw new Error('No Sarvam audio');
-    return { buffer: Buffer.from(b64, 'base64'), mime: 'audio/wav' };
-  } finally {
-    clearTimeout(timer);
   }
+  throw new Error('Sarvam API key invalid or quota exhausted');
 }
 
 async function synthesizeHuggingFaceTTS(text, char = 'hero') {

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v44.0';
+const APP_VERSION = 'v45.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1110,10 +1110,9 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     drawFilledArm(-dir * shoulderX, -214, -dir * 50, -172, -dir * 38, -132, pal, dir);
     drawFilledArm(dir * shoulderX, -214, dir * 72, -262, dir * 24, -312, pal, dir);
   } else if (effGesture === 'crossed') {
-    ctx.strokeStyle = '#334155'; ctx.lineWidth = 17; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-34, -210); ctx.quadraticCurveTo(-48, -178, 28, -178); ctx.stroke();
-    ctx.strokeStyle = pal.skin; ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.moveTo(-34, -210); ctx.quadraticCurveTo(-48, -178, 28, -178); ctx.stroke();
+    // Proper two-arm crossed pose with both sleeves & hands
+    drawFilledArm(-shoulderX, -214, -46, -180, 22, -182, pal, dir);
+    drawFilledArm(shoulderX, -214, 46, -174, -22, -174, pal, dir);
   } else if (effGesture === 'shocked_hands') {
     drawFilledArm(-shoulderX, -214, -72, -238, -60, -288, pal, dir);
     drawFilledArm(shoulderX, -214, 72, -238, 60, -288, pal, dir);
