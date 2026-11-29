@@ -34,13 +34,19 @@ function polishHinglishForSpeech(text) {
     .replace(/\bbehen\b/gi, 'behan')
     .replace(/\bbhabhi\b/gi, 'bhaabhi')
     .replace(/\bkyun\b/gi, 'kyoon')
-    .replace(/\bkyu\b/gi, 'kyoo');
+    .replace(/\bkyu\b/gi, 'kyoo')
+    .replace(/\bharami\b/gi, 'haraami')
+    .replace(/\bchoti\b/gi, 'chhoti')
+    .replace(/\bchutiye\b/gi, 'chootiye')
+    .replace(/\bchutiya\b/gi, 'chootiya')
+    .replace(/\bmat\b/gi, 'matt')
+    .replace(/\brishta\b/gi, 'rishtaa');
 }
 
 function getCharacterNeuralProfile(char = 'hero', emotion = 'normal') {
   // Distinct Indian voices & vocal tones for every character
-  let voice = 'en-IN-PrabhatNeural';
-  let lang = 'en-IN';
+  let voice = 'hi-IN-MadhurNeural';
+  let lang = 'hi-IN';
   let pitch = '+2Hz';
   let rate = '+4%';
 
@@ -55,8 +61,8 @@ function getCharacterNeuralProfile(char = 'hero', emotion = 'normal') {
     pitch = '-12Hz';
     rate = '-4%';
   } else if (char === 'gf') {
-    voice = 'en-IN-NeerjaNeural';
-    lang = 'en-IN';
+    voice = 'hi-IN-SwaraNeural';
+    lang = 'hi-IN';
     pitch = '+4Hz';
     rate = '+5%';
   } else if (char === 'sister') {
