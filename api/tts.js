@@ -21,45 +21,121 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+// Fix common Hinglish words that English-Indian TTS mispronounces
+function cleanHinglishPronunciation(text) {
+  return String(text || '')
+    .replace(/\btharki\b/gi, 'tharrki')
+    .replace(/\btune\b/gi, 'toone')
+    .replace(/\bband baja/gi, 'baand baja')
+    .replace(/\bsaale\b/gi, 'saaley')
+    .replace(/\bkamine\b/gi, 'kameeney')
+    .replace(/\bchomu\b/gi, 'chomoo')
+    .replace(/\bpagli\b/gi, 'paglee')
+    .replace(/\bdidi\b/gi, 'deedee')
+    .replace(/\bbehen\b/gi, 'behan')
+    .replace(/\bbhabhi\b/gi, 'bhaabhi');
+}
+
+// 1. Free OpenAI.fm (gpt-4o-mini-tts) with real emotional acting instructions
+async function synthesizeOpenAIFM(text, char = 'hero', emotion = 'normal') {
+  const voiceMap = {
+    hero: 'ash',
+    bro: 'verse',
+    villain: 'onyx',
+    npc: 'ballad',
+    gf: 'coral',
+    sister: 'nova',
+    mom: 'shimmer',
+    bhabhi: 'sage'
+  };
+  const voice = voiceMap[char] || 'ash';
+
+  const roleDesc = {
+    hero: 'young Indian guy speaking natural casual Hinglish',
+    bro: 'energetic funny Indian best friend speaking fast Hinglish',
+    villain: 'strict heavy-voiced Indian boss or uncle',
+    gf: 'expressive young Indian girlfriend speaking Hinglish',
+    sister: 'sharp, witty younger Indian sister speaking Hinglish',
+    mom: 'dramatic Indian mother speaking Hindi-English',
+    bhabhi: 'playful Indian woman speaking Hinglish'
+  }[char] || 'natural Indian speaker';
+
+  const emotionDesc = {
+    angry: 'Sound genuinely angry, loud, and dramatic like a Bollywood comedy argument.',
+    shocked: 'Sound shocked, panicked, and breathless with high energy.',
+    sweat: 'Sound nervous, stammering slightly, trying to make excuses.',
+    crying: 'Sound heartbroken and overly dramatic like crying in a soap opera.',
+    smug: 'Sound sarcastic, confident, and teasing.',
+    normal: 'Speak naturally with lively human pauses, warmth, and Indian Hinglish accent.'
+  }[emotion] || 'Speak naturally with lively Indian Hinglish accent.';
+
+  const prompt = `Act as a ${roleDesc}. ${emotionDesc} Pronounce Hindi words accurately with natural Indian intonation.`;
+
+  const form = new URLSearchParams();
+  form.append('input', cleanHinglishPronunciation(text));
+  form.append('prompt', prompt);
+  form.append('voice', voice);
+  form.append('vibe', 'dramatic');
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 11000);
+  try {
+    const res = await fetch('https://www.openai.fm/api/generate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Origin': 'https://www.openai.fm',
+        'Referer': 'https://www.openai.fm/',
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'
+      },
+      signal: ctrl.signal,
+      body: form.toString()
+    });
+    if (!res.ok) throw new Error(`OpenAI.fm HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf || buf.length < 400) throw new Error('OpenAI.fm returned empty audio');
+    return { buffer: buf, mime: res.headers.get('content-type') || 'audio/mpeg' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 2. Improved Neural Fallback (uses Hindi-native Madhur/Swara for Hinglish so words aren't butchered)
 function getNaturalVoiceConfig(char = 'hero', emotion = 'normal') {
   let voice = 'hi-IN-MadhurNeural';
   let lang = 'hi-IN';
   let pitch = '+0Hz';
-  let rate = '+2%';
+  let rate = '+3%';
 
   if (char === 'bro') {
-    voice = 'en-IN-PrabhatNeural';
-    lang = 'en-IN';
-    pitch = '+3Hz';
-    rate = '+4%';
+    voice = 'hi-IN-MadhurNeural';
+    pitch = '+10Hz';
+    rate = '+8%';
   } else if (char === 'gf') {
+    voice = 'hi-IN-SwaraNeural';
+    pitch = '+4Hz';
+    rate = '+4%';
+  } else if (char === 'sister') {
     voice = 'en-IN-NeerjaNeural';
     lang = 'en-IN';
-    pitch = '+2Hz';
-    rate = '+3%';
-  } else if (char === 'sister') {
-    voice = 'hi-IN-SwaraNeural';
-    lang = 'hi-IN';
-    pitch = '+5Hz';
-    rate = '+5%';
+    pitch = '+6Hz';
+    rate = '+6%';
   } else if (char === 'mom' || char === 'bhabhi') {
     voice = 'hi-IN-SwaraNeural';
-    lang = 'hi-IN';
-    pitch = '-3Hz';
+    pitch = '-4Hz';
     rate = '+0%';
   } else if (char === 'villain') {
     voice = 'hi-IN-MadhurNeural';
-    lang = 'hi-IN';
-    pitch = '-9Hz';
-    rate = '-2%';
+    pitch = '-11Hz';
+    rate = '-3%';
   }
 
   if (emotion === 'angry') {
-    rate = '+7%';
-    pitch = char === 'villain' ? '-6Hz' : '+5Hz';
+    rate = '+8%';
+    pitch = char === 'villain' ? '-7Hz' : '+6Hz';
   } else if (emotion === 'shocked' || emotion === 'sweat') {
-    rate = '+6%';
-    pitch = '+6Hz';
+    rate = '+7%';
+    pitch = '+7Hz';
   } else if (emotion === 'crying') {
     rate = '-6%';
     pitch = '-5Hz';
@@ -70,6 +146,7 @@ function getNaturalVoiceConfig(char = 'hero', emotion = 'normal') {
 
 function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
   return new Promise((resolve, reject) => {
+    const cleaned = cleanHinglishPronunciation(text);
     const { voice, lang, pitch, rate } = getNaturalVoiceConfig(char, emotion);
     const reqId = crypto.randomBytes(16).toString('hex');
     const secMsGec = generateSecMsGec();
@@ -95,7 +172,7 @@ function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
       const cfg = `X-Timestamp:${new Date().toISOString()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":false},"outputFormat":"audio-24khz-96kbitrate-mono-mp3"}}}}`;
       ws.send(cfg);
 
-      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(text)}</prosody></voice></speak>`;
+      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(cleaned)}</prosody></voice></speak>`;
       const msg = `X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${new Date().toISOString()}\r\nPath:ssml\r\n\r\n${ssml}`;
       ws.send(msg);
     };
@@ -198,37 +275,6 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
   throw new Error('Sarvam API key invalid or quota exhausted');
 }
 
-async function synthesizeHuggingFaceTTS(text, char = 'hero') {
-  const isFemale = ['mom', 'bhabhi', 'gf', 'sister'].includes(char);
-  const voice = isFemale ? 'en-IN-NeerjaNeural - en-IN (Female)' : 'en-IN-PrabhatNeural - en-IN (Male)';
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9500);
-  try {
-    const callRes = await fetch('https://innoai-edge-tts-text-to-speech.hf.space/gradio_api/call/tts_interface', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({ data: [text, voice, 2, 2] })
-    });
-    if (!callRes.ok) throw new Error(`HF Call ${callRes.status}`);
-    const { event_id } = await callRes.json();
-    if (!event_id) throw new Error('No HF event_id');
-
-    const streamRes = await fetch(`https://innoai-edge-tts-text-to-speech.hf.space/gradio_api/call/tts_interface/${event_id}`, {
-      signal: ctrl.signal
-    });
-    const sseText = await streamRes.text();
-    const match = sseText.match(/"url"\s*:\s*"([^"]+)"/);
-    if (!match) throw new Error('No HF audio URL');
-
-    const audioRes = await fetch(match[1], { signal: ctrl.signal });
-    if (!audioRes.ok) throw new Error('HF audio download failed');
-    return Buffer.from(await audioRes.arrayBuffer());
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -236,7 +282,7 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   try {
-    const { text, char = 'hero', emotion = 'normal', provider = 'edge', sarvamKey = '' } = req.body || {};
+    const { text, char = 'hero', emotion = 'normal', provider = 'openaifm', sarvamKey = '' } = req.body || {};
     if (!text || !text.trim()) return res.status(400).json({ error: 'Missing text' });
 
     if (provider === 'sarvam') {
@@ -246,21 +292,21 @@ module.exports = async (req, res) => {
       return res.status(200).send(out.buffer);
     }
 
-    let audioBuf;
-    if (provider === 'hf') {
+    if (provider === 'openaifm') {
       try {
-        audioBuf = await synthesizeHuggingFaceTTS(text.trim(), char);
+        const out = await synthesizeOpenAIFM(text.trim(), char, emotion);
+        res.setHeader('Content-Type', out.mime);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(out.buffer);
       } catch {
-        audioBuf = await synthesizeEdgeNeural(text.trim(), char, emotion);
-      }
-    } else {
-      try {
-        audioBuf = await synthesizeEdgeNeural(text.trim(), char, emotion);
-      } catch {
-        audioBuf = await synthesizeHuggingFaceTTS(text.trim(), char);
+        const fallbackBuf = await synthesizeEdgeNeural(text.trim(), char, emotion);
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(fallbackBuf);
       }
     }
 
+    const audioBuf = await synthesizeEdgeNeural(text.trim(), char, emotion);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(audioBuf);

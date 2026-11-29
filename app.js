@@ -1,4 +1,4 @@
-const APP_VERSION = 'v45.0';
+const APP_VERSION = 'v46.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1613,7 +1613,7 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 }
 
 async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = '') {
-  const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural');
+  const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'openaifm' ? 'OpenAI.fm Expressive Actor' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural'));
   const buffers = [];
   for (let i = 0; i < scenes.length; i++) {
     setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
@@ -1716,6 +1716,12 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
 
   if (mode === 'edge') {
     const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
+    setCrewState('sound', 'done');
+    return list;
+  }
+
+  if (mode === 'openaifm') {
+    const list = await fetchBackendTTSPerScene(scenes, 'openaifm', partLabel);
     setCrewState('sound', 'done');
     return list;
   }
