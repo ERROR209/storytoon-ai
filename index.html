@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>StoryToon AI v42.0 — Human Acting, Per-Character Reactions & Sarvam Desi Studio</title>
-  <link rel="stylesheet" href="style.css?v=42" />
+  <link rel="stylesheet" href="style.css?v=49" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">🎬 <span>StoryToon Studio</span></div>
-      <div class="badge" id="appVersionBadge">Build v48.0</div>
+      <div class="badge" id="appVersionBadge">Build v49.0</div>
     </header>
 
     <main class="workspace">
@@ -90,11 +90,10 @@
           <label class="field">
             <span>Voice Engine (Expressive Acting)</span>
             <select id="voiceEngineSelect">
-              <option value="openaifm" selected>🎭 4-Actor Desi Hindi Neural Pro (Free)</option>
-              <option value="auto" selected>Auto (Sarvam -> Gemini Human -> Neural)</option>
-              <option value="sarvam">🇮🇳 Sarvam AI Desi (Bulbul v2)</option>
-              <option value="gemini">Gemini 4-Actor Studio (Multi-Key)</option>
-              <option value="hf">Hugging Face Neural AI (Free)</option>
+              <option value="neural" selected>🎭 4-Actor Desi Hindi Neural Pro (Free)</option>
+              <option value="auto">Auto (Sarvam -> Gemini Human -> Neural)</option>
+              <option value="sarvam">🇮🇳 Sarvam AI Desi (Bulbul v3)</option>
+              <option value="gemini">🎙️ Gemini 4-Actor Studio (Multi-Key)</option>
             </select>
           </label>
         </div>
@@ -115,7 +114,7 @@
           <button id="generateScriptBtn" class="btn secondary" style="font-size:0.78rem;">Crew Pre-Production Only</button>
           <button id="playRecordBtn" class="btn primary" style="font-size:0.78rem;">Shoot & Export Current</button>
         </div>
-        <div id="statusBar" class="status-bar">[v46.0] Ready! Per-Character Human Acting + Sarvam AI Strict Mode + Real Censor Beep active!</div>
+        <div id="statusBar" class="status-bar">[v49.0] Ready! Per-Character Human Acting + Sarvam AI Strict Mode + Real Censor Beep active!</div>
       </section>
 
       <section class="card stage-card">
@@ -137,6 +136,6 @@
       </section>
     </main>
   </div>
-  <script src="app.js?v=45"></script>
+  <script src="app.js?v=49"></script>
 </body>
 </html>

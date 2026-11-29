@@ -1,27 +1,5 @@
-const crypto = require('crypto');
+const { Communicate } = require('edge-tts-universal');
 
-const TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-const WIN_EPOCH = 11644473600n;
-const S_TO_NS = 10000000n;
-
-function generateSecMsGec() {
-  const nowSec = BigInt(Math.floor(Date.now() / 1000));
-  let ticks = (nowSec + WIN_EPOCH) * S_TO_NS;
-  ticks -= ticks % 3000000000n;
-  const str = `${ticks}${TRUSTED_CLIENT_TOKEN}`;
-  return crypto.createHash('sha256').update(str, 'ascii').digest('hex').toUpperCase();
-}
-
-function escapeXml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-// Safe ASCII-phonetic Hinglish polish (never breaks Edge WebSocket UTF-8 framing, sounds 100% Desi on hi-IN voices)
 function polishDesiPhonetics(text) {
   return String(text || '')
     .replace(/[^\x00-\x7F]/g, ' ')
@@ -58,35 +36,40 @@ function polishDesiPhonetics(text) {
 
 function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
   let voice = 'hi-IN-MadhurNeural';
-  let lang = 'hi-IN';
+  let fallbackVoice = 'en-IN-PrabhatNeural';
   let pitch = '+0Hz';
-  let rate = '+3%';
+  let rate = '+4%';
 
   if (char === 'bro') {
     voice = 'hi-IN-MadhurNeural';
-    pitch = '+11Hz';
-    rate = '+9%';
+    fallbackVoice = 'en-IN-PrabhatNeural';
+    pitch = '+12Hz';
+    rate = '+10%';
   } else if (char === 'villain') {
     voice = 'hi-IN-MadhurNeural';
+    fallbackVoice = 'en-IN-PrabhatNeural';
     pitch = '-12Hz';
     rate = '-4%';
   } else if (char === 'gf') {
     voice = 'hi-IN-SwaraNeural';
+    fallbackVoice = 'en-IN-NeerjaNeural';
     pitch = '+3Hz';
-    rate = '+4%';
+    rate = '+5%';
   } else if (char === 'sister') {
     voice = 'hi-IN-SwaraNeural';
-    pitch = '+11Hz';
-    rate = '+8%';
+    fallbackVoice = 'en-IN-NeerjaNeural';
+    pitch = '+12Hz';
+    rate = '+9%';
   } else if (char === 'mom' || char === 'bhabhi') {
     voice = 'hi-IN-SwaraNeural';
+    fallbackVoice = 'en-IN-NeerjaNeural';
     pitch = '-5Hz';
     rate = '+0%';
   }
 
   if (emotion === 'angry') {
-    rate = '+9%';
-    pitch = char === 'villain' ? '-8Hz' : '+7Hz';
+    rate = '+10%';
+    pitch = char === 'villain' ? '-8Hz' : '+8Hz';
   } else if (emotion === 'shocked' || emotion === 'sweat') {
     rate = '+8%';
     pitch = '+8Hz';
@@ -95,80 +78,28 @@ function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
     pitch = '-5Hz';
   }
 
-  return { voice, lang, pitch, rate };
+  return { voice, fallbackVoice, pitch, rate };
 }
 
-function synthesizeEdgeOnce(cleanedText, voice, lang, pitch, rate) {
-  return new Promise((resolve, reject) => {
-    const reqId = crypto.randomBytes(16).toString('hex');
-    const secMsGec = generateSecMsGec();
-    const wsUrl = `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${reqId}`;
-
-    const WebSocketImpl = global.WebSocket || require('ws');
-    const ws = new WebSocketImpl(wsUrl, {
-      headers: {
-        'Pragma': 'no-cache',
-        'Cache-Control': 'no-cache',
-        'Origin': 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'
-      }
-    });
-
-    const audioChunks = [];
-    const timer = setTimeout(() => {
-      try { ws.close(); } catch {}
-      reject(new Error('Edge Neural timeout'));
-    }, 9000);
-
-    ws.onopen = () => {
-      const cfg = `X-Timestamp:${new Date().toISOString()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":false},"outputFormat":"audio-24khz-96kbitrate-mono-mp3"}}}}`;
-      ws.send(cfg);
-
-      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(cleanedText)}</prosody></voice></speak>`;
-      const msg = `X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${new Date().toISOString()}\r\nPath:ssml\r\n\r\n${ssml}`;
-      ws.send(msg);
-    };
-
-    ws.onmessage = async (event) => {
-      const data = event.data;
-      if (typeof data === 'string') {
-        if (data.includes('Path:turn.end')) {
-          clearTimeout(timer);
-          try { ws.close(); } catch {}
-          if (audioChunks.length === 0) return reject(new Error('Empty audio stream'));
-          resolve(Buffer.concat(audioChunks));
-        }
-      } else {
-        const buf = Buffer.isBuffer(data)
-          ? data
-          : Buffer.from(data instanceof ArrayBuffer ? data : await data.arrayBuffer());
-        if (buf.length > 2) {
-          const headerLen = buf.readUInt16BE(0);
-          const headerStr = buf.subarray(2, 2 + headerLen).toString('utf8');
-          if (headerStr.includes('Path:audio')) {
-            audioChunks.push(buf.subarray(2 + headerLen));
-          }
-        }
-      }
-    };
-
-    ws.onerror = (err) => {
-      clearTimeout(timer);
-      reject(new Error(err?.message || 'Edge WebSocket error'));
-    };
-  });
+async function runEdgeCommunicate(text, voice, pitch, rate) {
+  const comm = new Communicate(text, { voice, pitch, rate });
+  const chunks = [];
+  for await (const msg of comm.stream()) {
+    if (msg.type === 'audio' && msg.data) {
+      chunks.push(Buffer.from(msg.data));
+    }
+  }
+  if (chunks.length === 0) throw new Error('Empty Edge audio stream');
+  return Buffer.concat(chunks);
 }
 
 async function synthesizeEdgeReliable(text, char = 'hero', emotion = 'normal') {
   const cleaned = polishDesiPhonetics(text) || 'Haan bhai';
-  const { voice, lang, pitch, rate } = getCharacterVoiceConfig(char, emotion);
+  const { voice, fallbackVoice, pitch, rate } = getCharacterVoiceConfig(char, emotion);
   try {
-    return await synthesizeEdgeOnce(cleaned, voice, lang, pitch, rate);
+    return await runEdgeCommunicate(cleaned, voice, pitch, rate);
   } catch {
-    // Retry once with en-IN Prabhat/Neerja if hi-IN had a transient glitch
-    const isFem = ['gf', 'sister', 'mom', 'bhabhi'].includes(char);
-    const fbVoice = isFem ? 'en-IN-NeerjaNeural' : 'en-IN-PrabhatNeural';
-    return await synthesizeEdgeOnce(cleaned, fbVoice, 'en-IN', pitch, rate);
+    return await runEdgeCommunicate(cleaned, fallbackVoice, pitch, rate);
   }
 }
 

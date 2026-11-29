@@ -1,4 +1,4 @@
-const APP_VERSION = 'v48.0';
+const APP_VERSION = 'v49.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1614,39 +1614,6 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 }
 
 
-async function fetchDirectOpenAIFM(text, char = "hero", emotion = "normal") {
-  const voiceMap = { hero: "ash", bro: "verse", villain: "onyx", npc: "ballad", gf: "coral", sister: "nova", mom: "shimmer", bhabhi: "sage" };
-  const promptMap = {
-    angry: "Act as an angry, loud Indian speaker arguing in Hinglish.",
-    shocked: "Act as a panicked, shocked Indian speaker in Hinglish.",
-    sweat: "Act as a nervous Indian speaker stammering excuses in Hinglish.",
-    crying: "Act as a dramatic crying Indian speaker in Hinglish.",
-    normal: "Act as a lively, expressive Indian speaker talking casual Hinglish."
-  };
-  const form = new URLSearchParams();
-  form.append("input", text);
-  form.append("prompt", promptMap[emotion] || promptMap.normal);
-  form.append("voice", voiceMap[char] || "ash");
-  form.append("vibe", "dramatic");
-
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9000);
-  try {
-    const res = await fetch("https://www.openai.fm/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      signal: ctrl.signal,
-      body: form.toString()
-    });
-    if (!res.ok) throw new Error("OpenAI.fm HTTP " + res.status);
-    const ab = await res.arrayBuffer();
-    if (!ab || ab.byteLength < 500) throw new Error("Empty OpenAI.fm audio");
-    return await decodeAudioArrayBuffer(ab);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = '') {
   const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'openaifm' ? 'OpenAI.fm Expressive Actor' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural'));
   const buffers = [];
@@ -1656,7 +1623,12 @@ async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = ''
       buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
     } catch (err) {
       if (provider === 'sarvam') throw new Error(`Sarvam AI Error: ${err.message}`);
-      buffers.push(createSilentBuffer(Math.max(2.4, (scenes[i].text || '').split(' ').length * 0.36)));
+      await sleep(500);
+      try {
+        buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
+      } catch {
+        buffers.push(createSilentBuffer(Math.max(2.4, (scenes[i].text || '').split(' ').length * 0.36)));
+      }
     }
   }
   return buffers;
@@ -1719,7 +1691,7 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
         const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
         if (!inlineData?.data) { lastErr = 'No audio returned'; continue; }
         const fullBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(inlineData.data, 24000));
-        if (fullBuf.duration < scenes.length * 0.9) { lastErr = 'Audio truncated'; continue; }
+        if (fullBuf.duration < scenes.length * 0.55) { lastErr = 'Audio truncated'; continue; }
         return splitAudioBufferByScenes(fullBuf, scenes);
       } catch (err) {
         clearTimeout(timer);
@@ -1749,27 +1721,10 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
     return list;
   }
 
-  if (mode === 'edge') {
-    const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
+  if (mode === 'neural' || mode === 'edge') {
+    const list = await fetchBackendTTSPerScene(scenes, 'neural', partLabel);
     setCrewState('sound', 'done');
     return list;
-  }
-
-  if (mode === 'openaifm') {
-    const out = [];
-    for (let i = 0; i < scenes.length; i++) {
-      const sc = scenes[i];
-      const cleanTxt = prepareTextForTTS(sc.text).ttsText;
-      setStatus(`[${APP_VERSION}] 🎭 [OpenAI.fm] Acting line ${i + 1}/${scenes.length}...`);
-      try {
-        out.push(await fetchDirectOpenAIFM(cleanTxt, sc.char, sc.emotion));
-      } catch {
-        const fb = await fetchBackendTTSPerScene([sc], 'neural', partLabel);
-        out.push(fb[0]);
-      }
-    }
-    setCrewState('sound', 'done');
-    return out;
   }
 
   if (mode === 'hf') {
