@@ -1,4 +1,4 @@
-const APP_VERSION = 'v46.3';
+const APP_VERSION = 'v46.4';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1612,6 +1612,40 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
   }
 }
 
+
+async function fetchDirectOpenAIFM(text, char = "hero", emotion = "normal") {
+  const voiceMap = { hero: "ash", bro: "verse", villain: "onyx", npc: "ballad", gf: "coral", sister: "nova", mom: "shimmer", bhabhi: "sage" };
+  const promptMap = {
+    angry: "Act as an angry, loud Indian speaker arguing in Hinglish.",
+    shocked: "Act as a panicked, shocked Indian speaker in Hinglish.",
+    sweat: "Act as a nervous Indian speaker stammering excuses in Hinglish.",
+    crying: "Act as a dramatic crying Indian speaker in Hinglish.",
+    normal: "Act as a lively, expressive Indian speaker talking casual Hinglish."
+  };
+  const form = new URLSearchParams();
+  form.append("input", text);
+  form.append("prompt", promptMap[emotion] || promptMap.normal);
+  form.append("voice", voiceMap[char] || "ash");
+  form.append("vibe", "dramatic");
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch("https://www.openai.fm/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: ctrl.signal,
+      body: form.toString()
+    });
+    if (!res.ok) throw new Error("OpenAI.fm HTTP " + res.status);
+    const ab = await res.arrayBuffer();
+    if (!ab || ab.byteLength < 500) throw new Error("Empty OpenAI.fm audio");
+    return await decodeAudioArrayBuffer(ab);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = '') {
   const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'openaifm' ? 'OpenAI.fm Expressive Actor' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural'));
   const buffers = [];
@@ -1721,9 +1755,20 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
   }
 
   if (mode === 'openaifm') {
-    const list = await fetchBackendTTSPerScene(scenes, 'openaifm', partLabel);
+    const out = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const sc = scenes[i];
+      const cleanTxt = prepareTextForTTS(sc.text).ttsText;
+      setStatus(`[${APP_VERSION}] 🎭 [OpenAI.fm] Acting line ${i + 1}/${scenes.length}...`);
+      try {
+        out.push(await fetchDirectOpenAIFM(cleanTxt, sc.char, sc.emotion));
+      } catch {
+        const fb = await fetchBackendTTSPerScene([sc], 'neural', partLabel);
+        out.push(fb[0]);
+      }
+    }
     setCrewState('sound', 'done');
-    return list;
+    return out;
   }
 
   if (mode === 'hf') {
