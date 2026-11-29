@@ -22,25 +22,24 @@ function escapeXml(str) {
 }
 
 function polishHinglishForSpeech(text) {
-  return String(text || '')
-    .replace(/\btharki\b/gi, 'tharrki')
-    .replace(/\btune\b/gi, 'toone')
-    .replace(/\bband baja/gi, 'baand baja')
-    .replace(/\bsaale\b/gi, 'saaley')
-    .replace(/\bkamine\b/gi, 'kameeney')
-    .replace(/\bchomu\b/gi, 'chomoo')
-    .replace(/\bpagli\b/gi, 'paglee')
-    .replace(/\bdidi\b/gi, 'deedee')
-    .replace(/\bbehen\b/gi, 'behan')
-    .replace(/\bbhabhi\b/gi, 'bhaabhi')
-    .replace(/\bkyun\b/gi, 'kyoon')
-    .replace(/\bkyu\b/gi, 'kyoo')
-    .replace(/\bharami\b/gi, 'haraami')
-    .replace(/\bchoti\b/gi, 'chhoti')
-    .replace(/\bchutiye\b/gi, 'chootiye')
-    .replace(/\bchutiya\b/gi, 'chootiya')
-    .replace(/\bmat\b/gi, 'matt')
-    .replace(/\brishta\b/gi, 'rishtaa');
+  const map = {
+    "abey": "अबे", "abe": "अबे",
+    "saale": "साले", "sale": "साले", "saala": "साला", "sala": "साला", "saali": "साली", "sali": "साली",
+    "kamine": "कमीने", "kamina": "कमीना", "kamini": "कमीनी",
+    "harami": "हरामी", "haraami": "हरामी", "haramkhor": "हरामखोर",
+    "chutiya": "चूतिया", "chutiye": "चूतिये", "chootiya": "चूतिया", "chootiye": "चूतिये",
+    "bhosdike": "भोसड़ीके", "bhosdi": "भोसड़ी", "madarchod": "मादरचोद", "behenchod": "बहनचोद", "bhenchod": "बहनचोद",
+    "gandu": "गांडू", "gaandu": "गांडू", "laude": "लौड़े", "lavde": "लौड़े", "chodu": "चोदू",
+    "ullu": "उल्लू", "gadhe": "गधे", "gadha": "गधा", "kutta": "कुत्ता", "kutte": "कुत्ते", "kutti": "कुत्ती",
+    "suar": "सुअर", "suwar": "सुअर", "chomu": "चोमू", "namard": "नामर्द", "besharam": "बेशर्म",
+    "ghatiya": "घटिया", "neech": "नीच", "aukaat": "औकात", "aukad": "औकात", "beizzati": "बेइज़्ज़ती",
+    "tharki": "ठरकी", "tharrki": "ठरकी", "lafanga": "लफंगा", "awara": "आवारा",
+    "pagal": "पागल", "pagli": "पगली", "bewakoof": "बेवकूफ", "nalayak": "नालायक",
+    "dhokebaaz": "धोखेबाज़", "dhokha": "धोखा", "kasam": "कसम", "sharam": "शर्म",
+    "chup": "चुप", "hatt": "हट", "bhaag": "भाग", "bhag": "भाग", "mar": "मर", "maar": "मार",
+    "tune": "तूने", "toone": "तूने", "tujhe": "तुझे", "tera": "तेरा", "teri": "तेरी", "tere": "तेरे"
+  };
+  return String(text || "").replace(/\b([a-zA-Z]+)\b/g, (m) => map[m.toLowerCase()] || m);
 }
 
 function getCharacterNeuralProfile(char = 'hero', emotion = 'normal') {
