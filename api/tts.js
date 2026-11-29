@@ -21,43 +21,44 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function getExpressiveVoiceConfig(char = 'hero', emotion = 'normal') {
+function getNaturalVoiceConfig(char = 'hero', emotion = 'normal') {
+  // Natural human prosody: subtle pitch & rate so voices NEVER sound robotic!
   let voice = 'hi-IN-MadhurNeural';
   let lang = 'hi-IN';
-  let pitch = '+4Hz';
-  let rate = '+8%';
+  let pitch = '+0Hz';
+  let rate = '+2%';
 
   if (char === 'bro') {
     voice = 'en-IN-PrabhatNeural';
     lang = 'en-IN';
-    pitch = '+14Hz';
-    rate = '+11%';
+    pitch = '+4Hz';
+    rate = '+4%';
   } else if (char === 'gf' || char === 'sister') {
     voice = 'en-IN-NeerjaNeural';
     lang = 'en-IN';
-    pitch = char === 'sister' ? '+16Hz' : '+8Hz';
-    rate = '+9%';
+    pitch = char === 'sister' ? '+6Hz' : '+2Hz';
+    rate = '+3%';
   } else if (char === 'mom' || char === 'bhabhi') {
     voice = 'hi-IN-SwaraNeural';
     lang = 'hi-IN';
-    pitch = '-4Hz';
-    rate = '+5%';
+    pitch = '-2Hz';
+    rate = '+0%';
   } else if (char === 'villain') {
     voice = 'hi-IN-MadhurNeural';
     lang = 'hi-IN';
-    pitch = '-22Hz';
-    rate = '+0%';
+    pitch = '-8Hz';
+    rate = '-2%';
   }
 
   if (emotion === 'angry') {
-    rate = '+16%';
-    pitch = char === 'villain' ? '-14Hz' : '+18Hz';
+    rate = '+7%';
+    pitch = char === 'villain' ? '-5Hz' : '+6Hz';
   } else if (emotion === 'shocked' || emotion === 'sweat') {
-    rate = '+14%';
-    pitch = '+20Hz';
+    rate = '+6%';
+    pitch = '+7Hz';
   } else if (emotion === 'crying') {
-    rate = '-8%';
-    pitch = '-12Hz';
+    rate = '-6%';
+    pitch = '-5Hz';
   }
 
   return { voice, lang, pitch, rate };
@@ -65,7 +66,7 @@ function getExpressiveVoiceConfig(char = 'hero', emotion = 'normal') {
 
 function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
   return new Promise((resolve, reject) => {
-    const { voice, lang, pitch, rate } = getExpressiveVoiceConfig(char, emotion);
+    const { voice, lang, pitch, rate } = getNaturalVoiceConfig(char, emotion);
     const reqId = crypto.randomBytes(16).toString('hex');
     const secMsGec = generateSecMsGec();
     const wsUrl = `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${reqId}`;
@@ -84,10 +85,10 @@ function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
     const timer = setTimeout(() => {
       try { ws.close(); } catch {}
       reject(new Error('Edge Neural timeout'));
-    }, 8500);
+    }, 9000);
 
     ws.onopen = () => {
-      const cfg = `X-Timestamp:${new Date().toISOString()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":false},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`;
+      const cfg = `X-Timestamp:${new Date().toISOString()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":false},"outputFormat":"audio-24khz-96kbitrate-mono-mp3"}}}}`;
       ws.send(cfg);
 
       const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(text)}</prosody></voice></speak>`;
@@ -138,11 +139,11 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
     bhabhi: 'manisha'
   };
   const speaker = speakerMap[char] || 'abhilash';
-  const pitch = char === 'villain' ? -0.25 : (char === 'bro' ? 0.15 : 0.05);
-  const pace = emotion === 'angry' ? 1.18 : (emotion === 'crying' ? 0.92 : 1.10);
+  const pitch = char === 'villain' ? -0.10 : (char === 'bro' ? 0.06 : 0.0);
+  const pace = emotion === 'angry' ? 1.08 : (emotion === 'crying' ? 0.94 : 1.02);
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
+  const timer = setTimeout(() => ctrl.abort(), 11000);
   try {
     const res = await fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST',
@@ -157,8 +158,8 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
         speaker,
         pitch,
         pace,
-        loudness: 1.3,
-        speech_sample_rate: 22050,
+        loudness: 1.2,
+        speech_sample_rate: 24000,
         enable_preprocessing: true,
         model: 'bulbul:v2'
       })
@@ -186,7 +187,7 @@ async function synthesizeHuggingFaceTTS(text, char = 'hero') {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
-      body: JSON.stringify({ data: [text, voice, 8, 8] })
+      body: JSON.stringify({ data: [text, voice, 2, 2] })
     });
     if (!callRes.ok) throw new Error(`HF Call ${callRes.status}`);
     const { event_id } = await callRes.json();

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v43.0';
+const APP_VERSION = 'v44.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1527,7 +1527,7 @@ function renderLoop() {
 renderLoop();
 
 // =========================================================================
-// AGENT 4: MULTI-ENGINE REALISTIC SOUND DIRECTOR (Sarvam + Expressive Neural + Gemini)
+// AGENT 4: NATURAL HUMAN VOICE DIRECTOR (Sarvam + Gemini 4-Actor Single-Shot + Neural)
 // =========================================================================
 function pcmToWavBuffer(base64Pcm, sampleRate = 24000) {
   const binary = atob(base64Pcm), pcmLen = binary.length, wavBuffer = new ArrayBuffer(44 + pcmLen), view = new DataView(wavBuffer);
@@ -1545,12 +1545,12 @@ function trimDeadSilence(buf, isLastScene = false) {
   if (!buf || !buf.sampleRate) return buf;
   const sr = buf.sampleRate;
   const data = buf.getChannelData(0);
-  const threshold = 0.010;
+  const threshold = 0.008;
   let start = 0, end = data.length - 1;
   while (start < end && Math.abs(data[start]) < threshold) start++;
   while (end > start && Math.abs(data[end]) < threshold) end--;
-  start = Math.max(0, start - Math.floor(sr * 0.04));
-  const tailPad = isLastScene ? 0.35 : 0.08;
+  start = Math.max(0, start - Math.floor(sr * 0.05));
+  const tailPad = isLastScene ? 0.35 : 0.10;
   end = Math.min(data.length, end + Math.floor(sr * tailPad));
   const len = Math.max(200, end - start);
   const out = audioCtx.createBuffer(1, len, sr);
@@ -1614,7 +1614,7 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 }
 
 async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = '') {
-  const label = provider === 'sarvam' ? 'Sarvam AI Desi' : (provider === 'hf' ? 'HuggingFace Realistic AI' : '4-Voice Expressive Neural');
+  const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural');
   const buffers = [];
   for (let i = 0; i < scenes.length; i++) {
     setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
@@ -1635,54 +1635,68 @@ function mapCharToGeminiActor(char) {
   return 'HeroActor';
 }
 
-async function fetchGeminiBatchWithMultiKeys(batch, keysList) {
-  const dialogueLines = batch.map((sc) => {
+async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
+  const dialogueLines = scenes.map((sc) => {
     const actor = mapCharToGeminiActor(sc.char);
-    const cue = sc.emotion === 'angry' ? '(shouting angrily) ' : (sc.emotion === 'sweat' || sc.emotion === 'shocked' ? '(panicking nervously) ' : (sc.emotion === 'smug' ? '(teasing sarcastically) ' : ''));
+    const cue = sc.emotion === 'angry' ? '(angry, intense) '
+      : (sc.emotion === 'sweat' || sc.emotion === 'shocked' ? '(nervous, panicking) '
+      : (sc.emotion === 'crying' ? '(sad, emotional) '
+      : (sc.emotion === 'smug' ? '(teasing, sarcastic) ' : '')));
     return `${actor}: ${cue}${prepareTextForTTS(sc.text).ttsText}`;
   }).join('\n');
+
   let lastErr = 'Gemini TTS quota exceeded';
 
-  for (let kIdx = 0; kIdx < keysList.length; kIdx++) {
-    const apiKey = keysList[kIdx];
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 32000);
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: 'Perform EVERY single line with natural Indian Hindi/Hinglish acting emotion from start to finish without cutting off:\n' + dialogueLines }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              multiSpeakerVoiceConfig: {
-                speakerVoiceConfigs: [
-                  { speaker: 'HeroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
-                  { speaker: 'BroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fenrir' } } },
-                  { speaker: 'BossActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
-                  { speaker: 'FemaleActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
-                ]
+  // Try each API key, with 1 automatic rate-limit cooldown retry on 429
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (let kIdx = 0; kIdx < keysList.length; kIdx++) {
+      const apiKey = keysList[kIdx];
+      setStatus(`🎙️ [Sound Director] Gemini 4-Actor Human Studio ${partLabel} (Key #${kIdx + 1}, Recording all ${scenes.length} lines in 1 take)...`);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 55000);
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Perform this Indian Hinglish dialogue naturally like real human voice actors with authentic Hindi pronunciation, pauses, and emotion:\n' + dialogueLines }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                multiSpeakerVoiceConfig: {
+                  speakerVoiceConfigs: [
+                    { speaker: 'HeroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
+                    { speaker: 'BroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fenrir' } } },
+                    { speaker: 'BossActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
+                    { speaker: 'FemaleActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
+                  ]
+                }
               }
             }
-          }
-        })
-      });
-      clearTimeout(timer);
-      if (!res.ok) {
-        lastErr = `Key #${kIdx + 1} HTTP ${res.status}`;
-        continue;
+          })
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          lastErr = `Key #${kIdx + 1} HTTP ${res.status}`;
+          continue;
+        }
+        const data = await res.json();
+        const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!inlineData?.data) { lastErr = 'No audio returned'; continue; }
+        const fullBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(inlineData.data, 24000));
+        if (fullBuf.duration < scenes.length * 0.9) { lastErr = 'Audio truncated'; continue; }
+        return splitAudioBufferByScenes(fullBuf, scenes);
+      } catch (err) {
+        clearTimeout(timer);
+        lastErr = err.message;
       }
-      const data = await res.json();
-      const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inlineData?.data) { lastErr = 'No audio returned'; continue; }
-      const batchBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(inlineData.data, 24000));
-      if (batchBuf.duration < batch.length * 1.1) { lastErr = 'Audio too short'; continue; }
-      return splitAudioBufferByScenes(batchBuf, batch);
-    } catch (err) {
-      clearTimeout(timer);
-      lastErr = err.message;
+    }
+    if (attempt === 0 && lastErr.includes('429')) {
+      setStatus(`⏳ [Sound Director] Gemini TTS rate limit (429) — waiting 21s for free quota reset...`);
+      await sleep(21000);
+    } else {
+      break;
     }
   }
   throw new Error(lastErr);
@@ -1694,75 +1708,59 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
   const keysList = apiKeyInput.value.split(',').map(k => k.trim()).filter(Boolean);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : '';
 
-  // Mode 1: Sarvam AI Explicit Mode (Strict check so it never silently switches to Gemini!)
   if (mode === 'sarvam') {
-    if (!sKey) {
-      throw new Error('Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo ya Auto / 4-Voice Neural chuno.');
-    }
+    if (!sKey) throw new Error('Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo.');
     const list = await fetchBackendTTSPerScene(scenes, 'sarvam', partLabel);
     setCrewState('sound', 'done');
     return list;
   }
 
-  // Mode 2: 4-Voice Expressive Indian Neural (Unlimited Free)
   if (mode === 'edge') {
     const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
     setCrewState('sound', 'done');
     return list;
   }
 
-  // Mode 3: Hugging Face Realistic AI (Free)
   if (mode === 'hf') {
     const list = await fetchBackendTTSPerScene(scenes, 'hf', partLabel);
     setCrewState('sound', 'done');
     return list;
   }
 
-  // Mode 4: Auto (Uses Sarvam AI if key is entered, otherwise 4-Voice Expressive Neural)
+  // Auto mode: Sarvam (if key) -> Gemini 4-Actor Human Studio (if key) -> Natural Neural
   if (mode === 'auto') {
-    const primaryProv = sKey ? 'sarvam' : 'edge';
-    const buffers = [];
-    for (let i = 0; i < scenes.length; i++) {
-      setStatus(`🎙️ [Sound Director] ${sKey ? 'Sarvam Desi Voice' : '4-Voice Expressive Acting'} ${partLabel} (${i + 1}/${scenes.length})...`);
+    if (sKey) {
       try {
-        buffers.push(await fetchBackendRealisticTTS(scenes[i], primaryProv, i === scenes.length - 1));
-      } catch {
-        try {
-          buffers.push(await fetchBackendRealisticTTS(scenes[i], 'edge', i === scenes.length - 1));
-        } catch {
-          buffers.push(createSilentBuffer(Math.max(2.4, (scenes[i].text || '').split(' ').length * 0.36)));
-        }
+        const list = await fetchBackendTTSPerScene(scenes, 'sarvam', partLabel);
+        setCrewState('sound', 'done');
+        return list;
+      } catch {}
+    }
+    if (keysList.length > 0) {
+      try {
+        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
+        setCrewState('sound', 'done');
+        return list;
+      } catch (gemErr) {
+        setStatus(`🎙️ [Sound Director] Gemini (${gemErr.message}) -> Natural Neural...`);
       }
     }
+    const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
     setCrewState('sound', 'done');
-    return buffers;
+    return list;
   }
 
-  // Mode 5: Gemini Multi-Speaker TTS
-  const chunkSize = 2;
-  const allSlices = [];
-  for (let start = 0; start < scenes.length; start += chunkSize) {
-    const batch = scenes.slice(start, start + chunkSize);
-    setStatus(`🎙️ [Sound Director] Gemini 4-Actor Studio ${partLabel} (${start + 1}-${start + batch.length}/${scenes.length})...`);
-    try {
-      const geminiSlices = await fetchGeminiBatchWithMultiKeys(batch, keysList);
-      allSlices.push(...geminiSlices);
-    } catch (gemErr) {
-      for (let j = 0; j < batch.length; j++) {
-        const globalIdx = start + j;
-        setStatus(`🎙️ [Sound Director] Gemini TTS (${gemErr.message}) -> Neural (${globalIdx + 1}/${scenes.length})...`);
-        try {
-          allSlices.push(await fetchBackendRealisticTTS(batch[j], 'edge', globalIdx === scenes.length - 1));
-        } catch {
-          allSlices.push(createSilentBuffer(Math.max(2.4, (batch[j].text || '').split(' ').length * 0.36)));
-        }
-      }
-    }
-    if (start + chunkSize < scenes.length) await sleep(500);
+  // Explicit Gemini 4-Actor Studio Mode (1 single call for entire script so 429 never triggers mid-video!)
+  try {
+    const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
+    setCrewState('sound', 'done');
+    return list;
+  } catch (gemErr) {
+    setStatus(`🎙️ [Sound Director] Gemini (${gemErr.message}) -> Natural Neural Fallback...`);
+    const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
+    setCrewState('sound', 'done');
+    return list;
   }
-
-  setCrewState('sound', 'done');
-  return allSlices;
 }
 
 function splitAudioBufferByScenes(fullBuffer, scenes) {
@@ -1776,7 +1774,7 @@ function splitAudioBufferByScenes(fullBuffer, scenes) {
       break;
     }
     const idealEnd = Math.min(totalSamples - 1, cursorSample + Math.floor((weights[i] / totalWeight) * totalSamples));
-    const searchRadius = Math.floor(sampleRate * 0.65);
+    const searchRadius = Math.floor(sampleRate * 0.75);
     const minS = Math.max(cursorSample + Math.floor(sampleRate * 0.35), idealEnd - searchRadius);
     const maxS = Math.min(totalSamples - Math.floor(sampleRate * 0.35), idealEnd + searchRadius);
     let bestSample = idealEnd, lowestEnergy = Infinity, win = Math.floor(sampleRate * 0.04);
@@ -1799,26 +1797,15 @@ function extractSubBuffer(srcBuffer, startSample, endSample) {
   return sub;
 }
 
-function playAudioOnce(audioBuffer, char = "hero", emotion = "normal") {
+function playAudioOnce(audioBuffer) {
   const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createSilentBuffer(2.4);
   return new Promise((resolve) => {
     let resolved = false; duckBGM(true);
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
-
-    let detune = 0;
-    let rate = 1.02;
-    if (char === 'bro') { detune = 110; rate = 1.04; }
-    else if (char === 'gf') { detune = 140; rate = 1.05; }
-    else if (char === 'sister') { detune = 200; rate = 1.07; }
-    else if (char === 'villain') { detune = -200; rate = 0.96; }
-
-    if (emotion === 'angry') { rate += 0.05; detune += 40; }
-    else if (emotion === 'shocked') { rate += 0.04; detune += 65; }
-    else if (emotion === 'crying' || emotion === 'sweat') { rate -= 0.03; detune -= 25; }
-
-    source.detune.value = detune;
-    source.playbackRate.value = rate;
+    // Pure 1.0x natural human playback (NO artificial detune or speed distortion!)
+    source.detune.value = 0;
+    source.playbackRate.value = 1.0;
 
     source.connect(analyser); analyser.connect(audioCtx.destination); analyser.connect(destNode);
     source.onended = () => { if (!resolved) { resolved = true; duckBGM(false); resolve(); } };
