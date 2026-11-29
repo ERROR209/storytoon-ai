@@ -1,4 +1,4 @@
-const APP_VERSION = 'v47.0';
+const APP_VERSION = 'v48.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1558,30 +1558,6 @@ function trimDeadSilence(buf, isLastScene = false) {
   return out;
 }
 
-
-function applyDesiSlangPronunciation(str) {
-  const map = {
-    "abey": "अबे", "abe": "अबे",
-    "saale": "साले", "sale": "साले", "saala": "साला", "sala": "साला", "saali": "साली", "sali": "साली",
-    "kamine": "कमीने", "kamina": "कमीना", "kamini": "कमीनी",
-    "harami": "हरामी", "haraami": "हरामी", "haramkhor": "हरामखोर",
-    "chutiya": "चूतिया", "chutiye": "चूतिये", "chootiya": "चूतिया", "chootiye": "चूतिये",
-    "bhosdike": "भोसड़ीके", "bhosdi": "भोसड़ी", "madarchod": "मादरचोद", "behenchod": "बहनचोद", "bhenchod": "बहनचोद",
-    "gandu": "गांडू", "gaandu": "गांडू", "laude": "लौड़े", "lavde": "लौड़े", "chodu": "चोदू",
-    "ullu": "उल्लू", "gadhe": "गधे", "gadha": "गधा", "kutta": "कुत्ता", "kutte": "कुत्ते", "kutti": "कुत्ती", "kamina": "कमीना",
-    "suar": "सुअर", "suwar": "सुअर", "chomu": "चोमू", "namard": "नामर्द", "besharam": "बेशर्म",
-    "ghatiya": "घटिया", "neech": "नीच", "aukaat": "औकात", "aukad": "औकात", "beizzati": "बेइज़्ज़ती",
-    "tharki": "ठरकी", "tharrki": "ठरकी", "lafanga": "लफंगा", "awara": "आवारा",
-    "pagal": "पागल", "pagli": "पगली", "bewakoof": "बेवकूफ", "nalayak": "नालायक",
-    "dhokebaaz": "धोखेबाज़", "dhokha": "धोखा", "kasam": "कसम", "sharam": "शर्म",
-    "chup": "चुप", "hatt": "हट", "bhaag": "भाग", "bhag": "भाग", "mar": "मर", "maar": "मार",
-    "tune": "तूने", "toone": "तूने", "tujhe": "तुझे", "tera": "तेरा", "teri": "तेरी", "tere": "तेरे"
-  };
-  return String(str || "").replace(/\b([a-zA-Z]+)\b/g, (m) => {
-    const key = m.toLowerCase();
-    return map[key] || m;
-  });
-}
 
 function prepareTextForTTS(rawText) {
   let hasCensor = false;

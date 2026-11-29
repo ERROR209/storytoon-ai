@@ -21,57 +21,65 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function polishHinglishForSpeech(text) {
-  const map = {
-    "abey": "अबे", "abe": "अबे",
-    "saale": "साले", "sale": "साले", "saala": "साला", "sala": "साला", "saali": "साली", "sali": "साली",
-    "kamine": "कमीने", "kamina": "कमीना", "kamini": "कमीनी",
-    "harami": "हरामी", "haraami": "हरामी", "haramkhor": "हरामखोर",
-    "chutiya": "चूतिया", "chutiye": "चूतिये", "chootiya": "चूतिया", "chootiye": "चूतिये",
-    "bhosdike": "भोसड़ीके", "bhosdi": "भोसड़ी", "madarchod": "मादरचोद", "behenchod": "बहनचोद", "bhenchod": "बहनचोद",
-    "gandu": "गांडू", "gaandu": "गांडू", "laude": "लौड़े", "lavde": "लौड़े", "chodu": "चोदू",
-    "ullu": "उल्लू", "gadhe": "गधे", "gadha": "गधा", "kutta": "कुत्ता", "kutte": "कुत्ते", "kutti": "कुत्ती",
-    "suar": "सुअर", "suwar": "सुअर", "chomu": "चोमू", "namard": "नामर्द", "besharam": "बेशर्म",
-    "ghatiya": "घटिया", "neech": "नीच", "aukaat": "औकात", "aukad": "औकात", "beizzati": "बेइज़्ज़ती",
-    "tharki": "ठरकी", "tharrki": "ठरकी", "lafanga": "लफंगा", "awara": "आवारा",
-    "pagal": "पागल", "pagli": "पगली", "bewakoof": "बेवकूफ", "nalayak": "नालायक",
-    "dhokebaaz": "धोखेबाज़", "dhokha": "धोखा", "kasam": "कसम", "sharam": "शर्म",
-    "chup": "चुप", "hatt": "हट", "bhaag": "भाग", "bhag": "भाग", "mar": "मर", "maar": "मार",
-    "tune": "तूने", "toone": "तूने", "tujhe": "तुझे", "tera": "तेरा", "teri": "तेरी", "tere": "तेरे"
-  };
-  return String(text || "").replace(/\b([a-zA-Z]+)\b/g, (m) => map[m.toLowerCase()] || m);
+// Safe ASCII-phonetic Hinglish polish (never breaks Edge WebSocket UTF-8 framing, sounds 100% Desi on hi-IN voices)
+function polishDesiPhonetics(text) {
+  return String(text || '')
+    .replace(/[^\x00-\x7F]/g, ' ')
+    .replace(/\babey\b/gi, 'abay')
+    .replace(/\bsaale\b/gi, 'saaley')
+    .replace(/\bsaala\b/gi, 'saalaa')
+    .replace(/\bsaali\b/gi, 'saalee')
+    .replace(/\bkamine\b/gi, 'kameeney')
+    .replace(/\bkamina\b/gi, 'kameenaa')
+    .replace(/\bharami\b/gi, 'haraamee')
+    .replace(/\bchutiya\b/gi, 'chootiyaa')
+    .replace(/\bchutiye\b/gi, 'chootiyey')
+    .replace(/\bbhosdike\b/gi, 'bhosdeekey')
+    .replace(/\bmadarchod\b/gi, 'maadarchod')
+    .replace(/\bbehenchod\b/gi, 'behanchod')
+    .replace(/\bgandu\b/gi, 'gaandoo')
+    .replace(/\btharki\b/gi, 'tharrkee')
+    .replace(/\bchomu\b/gi, 'chomoo')
+    .replace(/\bpagli\b/gi, 'paglee')
+    .replace(/\bchoti\b/gi, 'chhotee')
+    .replace(/\bchhoti\b/gi, 'chhotee')
+    .replace(/\bdidi\b/gi, 'deedee')
+    .replace(/\bbehen\b/gi, 'behan')
+    .replace(/\bbhabhi\b/gi, 'bhaabhee')
+    .replace(/\btune\b/gi, 'tooney')
+    .replace(/\btujhe\b/gi, 'tujhey')
+    .replace(/\bkyun\b/gi, 'kyoon')
+    .replace(/\bkyu\b/gi, 'kyoo')
+    .replace(/\baukaat\b/gi, 'aukaat')
+    .replace(/\baukad\b/gi, 'aukaat')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function getCharacterNeuralProfile(char = 'hero', emotion = 'normal') {
-  // Distinct Indian voices & vocal tones for every character
+function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
   let voice = 'hi-IN-MadhurNeural';
   let lang = 'hi-IN';
-  let pitch = '+2Hz';
-  let rate = '+4%';
+  let pitch = '+0Hz';
+  let rate = '+3%';
 
   if (char === 'bro') {
     voice = 'hi-IN-MadhurNeural';
-    lang = 'hi-IN';
-    pitch = '+10Hz';
+    pitch = '+11Hz';
     rate = '+9%';
   } else if (char === 'villain') {
     voice = 'hi-IN-MadhurNeural';
-    lang = 'hi-IN';
     pitch = '-12Hz';
     rate = '-4%';
   } else if (char === 'gf') {
     voice = 'hi-IN-SwaraNeural';
-    lang = 'hi-IN';
-    pitch = '+4Hz';
-    rate = '+5%';
+    pitch = '+3Hz';
+    rate = '+4%';
   } else if (char === 'sister') {
     voice = 'hi-IN-SwaraNeural';
-    lang = 'hi-IN';
-    pitch = '+8Hz';
+    pitch = '+11Hz';
     rate = '+8%';
   } else if (char === 'mom' || char === 'bhabhi') {
     voice = 'hi-IN-SwaraNeural';
-    lang = 'hi-IN';
     pitch = '-5Hz';
     rate = '+0%';
   }
@@ -90,10 +98,8 @@ function getCharacterNeuralProfile(char = 'hero', emotion = 'normal') {
   return { voice, lang, pitch, rate };
 }
 
-function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
+function synthesizeEdgeOnce(cleanedText, voice, lang, pitch, rate) {
   return new Promise((resolve, reject) => {
-    const cleaned = polishHinglishForSpeech(text);
-    const { voice, lang, pitch, rate } = getCharacterNeuralProfile(char, emotion);
     const reqId = crypto.randomBytes(16).toString('hex');
     const secMsGec = generateSecMsGec();
     const wsUrl = `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${reqId}`;
@@ -112,13 +118,13 @@ function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
     const timer = setTimeout(() => {
       try { ws.close(); } catch {}
       reject(new Error('Edge Neural timeout'));
-    }, 9500);
+    }, 9000);
 
     ws.onopen = () => {
       const cfg = `X-Timestamp:${new Date().toISOString()}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":false},"outputFormat":"audio-24khz-96kbitrate-mono-mp3"}}}}`;
       ws.send(cfg);
 
-      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(cleaned)}</prosody></voice></speak>`;
+      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}'>${escapeXml(cleanedText)}</prosody></voice></speak>`;
       const msg = `X-RequestId:${reqId}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${new Date().toISOString()}\r\nPath:ssml\r\n\r\n${ssml}`;
       ws.send(msg);
     };
@@ -151,6 +157,19 @@ function synthesizeEdgeNeural(text, char = 'hero', emotion = 'normal') {
       reject(new Error(err?.message || 'Edge WebSocket error'));
     };
   });
+}
+
+async function synthesizeEdgeReliable(text, char = 'hero', emotion = 'normal') {
+  const cleaned = polishDesiPhonetics(text) || 'Haan bhai';
+  const { voice, lang, pitch, rate } = getCharacterVoiceConfig(char, emotion);
+  try {
+    return await synthesizeEdgeOnce(cleaned, voice, lang, pitch, rate);
+  } catch {
+    // Retry once with en-IN Prabhat/Neerja if hi-IN had a transient glitch
+    const isFem = ['gf', 'sister', 'mom', 'bhabhi'].includes(char);
+    const fbVoice = isFem ? 'en-IN-NeerjaNeural' : 'en-IN-PrabhatNeural';
+    return await synthesizeEdgeOnce(cleaned, fbVoice, 'en-IN', pitch, rate);
+  }
 }
 
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '') {
@@ -238,7 +257,7 @@ module.exports = async (req, res) => {
       return res.status(200).send(out.buffer);
     }
 
-    const audioBuf = await synthesizeEdgeNeural(text.trim(), char, emotion);
+    const audioBuf = await synthesizeEdgeReliable(text.trim(), char, emotion);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(audioBuf);
