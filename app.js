@@ -1,4 +1,4 @@
-const APP_VERSION = 'v49.0';
+const APP_VERSION = 'v49.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1642,6 +1642,7 @@ function mapCharToGeminiActor(char) {
 }
 
 async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
+  await sleep(3500);
   const dialogueLines = scenes.map((sc) => {
     const actor = mapCharToGeminiActor(sc.char);
     const cue = sc.emotion === 'angry' ? '(angry, intense) '
@@ -1698,7 +1699,7 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
         lastErr = err.message;
       }
     }
-    if (attempt === 0 && lastErr.includes('429')) {
+    if (attempt === 0 && /429|500|503|quota|limit/i.test(lastErr)) {
       setStatus(`⏳ [Sound Director] Gemini TTS rate limit (429) — waiting 21s for free quota reset...`);
       await sleep(21000);
     } else {
