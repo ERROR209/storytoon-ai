@@ -1,4 +1,4 @@
-const APP_VERSION = 'v50.2';
+const APP_VERSION = 'v50.3';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -406,22 +406,33 @@ function playSFX(type) {
 // ADVANCED HUMAN FILM CREW + PER-CHARACTER REACTION SUPERVISOR
 // =========================================================================
 async function getBestGeminiModel(key) {
-  const defaults = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"];
+  const fallbacks = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-pro"];
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
     clearTimeout(timer);
-    if (!res.ok) return defaults;
+    if (!res.ok) return fallbacks;
     const data = await res.json();
     const live = (data.models || [])
       .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
       .map(m => m.name.replace("models/", ""))
-      .filter(name => name.includes("flash") && !name.includes("tts") && !name.includes("image") && !name.includes("audio") && !name.includes("2.5") && !name.includes("2.0") && !name.includes("1.5"));
-    live.sort((a, b) => (b.includes("3.8") ? 10 : 0) - (a.includes("3.8") ? 10 : 0));
-    return live.length > 0 ? [...new Set([...live, ...defaults])] : defaults;
+      .filter(name =>
+        (name.includes("gemini") || name.includes("gemma")) &&
+        !name.includes("tts") &&
+        !name.includes("image") &&
+        !name.includes("audio") &&
+        !name.includes("embedding") &&
+        !name.includes("1.5") &&
+        !name.includes("2.0-flash")
+      );
+    live.sort((a, b) => {
+      const score = (n) => (n.includes("3.8") ? 30 : 0) + (n.includes("flash") ? 15 : 0) + (n.includes("lite") ? 5 : 0);
+      return score(b) - score(a);
+    });
+    return live.length > 0 ? live : fallbacks;
   } catch {
-    return defaults;
+    return fallbacks;
   }
 }
 
@@ -430,7 +441,7 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   const openCh = expectObject ? '{' : '[';
   const closeCh = expectObject ? '}' : ']';
 
-  for (const model of models.slice(0, 6)) {
+  for (const model of models.slice(0, 10)) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 45000);
