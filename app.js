@@ -1,4 +1,4 @@
-const APP_VERSION = 'v50.3';
+const APP_VERSION = 'v50.4';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -424,7 +424,8 @@ async function getBestGeminiModel(key) {
         !name.includes("audio") &&
         !name.includes("embedding") &&
         !name.includes("1.5") &&
-        !name.includes("2.0-flash")
+        !name.includes("2.0-flash") &&
+        !name.includes("3.0-flash")
       );
     live.sort((a, b) => {
       const score = (n) => (n.includes("3.8") ? 30 : 0) + (n.includes("flash") ? 15 : 0) + (n.includes("lite") ? 5 : 0);
