@@ -1,4 +1,4 @@
-const APP_VERSION = 'v50.5';
+const APP_VERSION = 'v50.6';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -406,36 +406,27 @@ function playSFX(type) {
 // ADVANCED HUMAN FILM CREW + PER-CHARACTER REACTION SUPERVISOR
 // =========================================================================
 async function getBestGeminiModel(key) {
-  const activeModels = [
-    "gemini-3.8-flash",
-    "gemini-3.1-pro-preview",
-    "gemini-3-flash-preview",
-    "gemini-3-pro-preview",
-    "gemini-3.8-flash-lite"
-  ];
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!res.ok) return activeModels;
-    const data = await res.json();
-    const live = (data.models || [])
-      .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
-      .map(m => m.name.replace("models/", ""))
-      .filter(name =>
-        name.startsWith("gemini-3") &&
-        !name.includes("tts") &&
-        !name.includes("image") &&
-        !name.includes("audio") &&
-        !name.includes("embedding") &&
-        !name.includes("3.0")
-      );
-    live.sort((a, b) => (b.includes("flash") ? 10 : 0) - (a.includes("flash") ? 10 : 0));
-    return live.length > 0 ? [...new Set([...live, ...activeModels])] : activeModels;
-  } catch {
-    return activeModels;
-  }
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || "Invalid Gemini API Key");
+  const live = (data.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map(m => m.name.replace("models/", ""))
+    .filter(name =>
+      !name.includes("tts") &&
+      !name.includes("image") &&
+      !name.includes("audio") &&
+      !name.includes("embedding") &&
+      !name.includes("1.5") &&
+      !name.includes("2.0") &&
+      !name.includes("2.5")
+    );
+  if (live.length === 0) throw new Error("No active generateContent models found on this API key");
+  live.sort((a, b) => {
+    const score = (n) => (n.includes("flash") ? 20 : 0) + (n.includes("3.1") || n.includes("3.8") ? 10 : 0);
+    return score(b) - score(a);
+  });
+  return live;
 }
 
 async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = false) {
@@ -443,7 +434,7 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   const openCh = expectObject ? '{' : '[';
   const closeCh = expectObject ? '}' : ']';
 
-  for (const model of models.slice(0, 10)) {
+  for (const model of models) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 45000);
