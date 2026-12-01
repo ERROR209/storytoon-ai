@@ -1,4 +1,4 @@
-const APP_VERSION = 'v50.6';
+const APP_VERSION = 'v51.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -406,60 +406,34 @@ function playSFX(type) {
 // ADVANCED HUMAN FILM CREW + PER-CHARACTER REACTION SUPERVISOR
 // =========================================================================
 async function getBestGeminiModel(key) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "Invalid Gemini API Key");
-  const live = (data.models || [])
-    .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
-    .map(m => m.name.replace("models/", ""))
-    .filter(name =>
-      !name.includes("tts") &&
-      !name.includes("image") &&
-      !name.includes("audio") &&
-      !name.includes("embedding") &&
-      !name.includes("1.5") &&
-      !name.includes("2.0") &&
-      !name.includes("2.5")
-    );
-  if (live.length === 0) throw new Error("No active generateContent models found on this API key");
-  live.sort((a, b) => {
-    const score = (n) => (n.includes("flash") ? 20 : 0) + (n.includes("3.1") || n.includes("3.8") ? 10 : 0);
-    return score(b) - score(a);
-  });
-  return live;
+  return ["server-auto"];
 }
 
 async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = false) {
-  let lastErr = 'Server busy';
-  const openCh = expectObject ? '{' : '[';
-  const closeCh = expectObject ? '}' : ']';
-
-  for (const model of models) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 45000);
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: temp }
-        })
-      });
-      clearTimeout(timer);
-      const data = await res.json();
-      if (!res.ok) { lastErr = data.error?.message || `HTTP ${res.status}`; await sleep(600); continue; }
-      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
-      if (sIdx === -1 || eIdx === -1) { lastErr = 'Invalid JSON'; continue; }
-      return JSON.parse(raw.slice(sIdx, eIdx + 1));
-    } catch (err) {
-      lastErr = err.name === 'AbortError' ? `${model} timed out` : err.message;
-      await sleep(600);
-    }
+  const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
+  const allGeminiKeys = apiKeyInput ? apiKeyInput.value.trim() : key;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 55000);
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        action: "text",
+        geminiKey: allGeminiKeys,
+        sarvamKey: sKey,
+        prompt,
+        temp,
+        expectObject
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Server HTTP ${res.status}`);
+    return data.result;
+  } finally {
+    clearTimeout(timer);
   }
-  throw new Error(lastErr);
 }
 
 // AGENT 1: UNFILTERED DESI SCRIPTWRITER + PER-CHARACTER REACTION DIRECTOR
@@ -1679,22 +1653,26 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 55000);
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           signal: ctrl.signal,
           body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Perform this Indian Hinglish dialogue naturally like real human voice actors with authentic Hindi pronunciation, pauses, and emotion:\n' + dialogueLines }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                multiSpeakerVoiceConfig: {
-                  speakerVoiceConfigs: [
-                    { speaker: 'HeroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
-                    { speaker: 'BroActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fenrir' } } },
-                    { speaker: 'BossActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
-                    { speaker: 'FemaleActor', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
-                  ]
+            action: "tts",
+            geminiKey: apiKey,
+            payload: {
+              contents: [{ parts: [{ text: "Perform this Indian Hinglish dialogue naturally like real human voice actors with authentic Hindi pronunciation, pauses, and emotion:\n" + dialogueLines }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  multiSpeakerVoiceConfig: {
+                    speakerVoiceConfigs: [
+                      { speaker: "HeroActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
+                      { speaker: "BroActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Fenrir" } } },
+                      { speaker: "BossActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } },
+                      { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+                    ]
+                  }
                 }
               }
             }
@@ -1706,9 +1684,9 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
           continue;
         }
         const data = await res.json();
-        const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!inlineData?.data) { lastErr = 'No audio returned'; continue; }
-        const fullBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(inlineData.data, 24000));
+        const b64Audio = data.audioBase64 || data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (!b64Audio) { lastErr = data.error || 'No audio returned'; continue; }
+        const fullBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(b64Audio, 24000));
         if (fullBuf.duration < scenes.length * 0.55) { lastErr = 'Audio truncated'; continue; }
         return splitAudioBufferByScenes(fullBuf, scenes);
       } catch (err) {
@@ -1992,7 +1970,8 @@ document.getElementById('oneClickAutoBtn').onclick = async () => {
   }
 
   const topic = topicInput.value.trim();
-  if (!key) return setStatus('Enter your Google AI Studio API Key first!');
+  const sKeyCheck = sarvamKeyInput ? sarvamKeyInput.value.trim() : '';
+  if (!key && !sKeyCheck) return setStatus('Enter Gemini API Key or Sarvam AI Key first!');
   if (!topic) return setStatus('Enter a Story Topic first!');
 
   const { totalParts, targetLines } = parseEpisodeConfig();
