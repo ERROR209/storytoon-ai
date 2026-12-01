@@ -1,4 +1,4 @@
-const APP_VERSION = 'v49.1';
+const APP_VERSION = 'v50.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -337,7 +337,12 @@ function startAdaptiveBGM() {
     osc.start(now); osc.stop(now + 0.38);
   }, 380);
 }
-function stopAdaptiveBGM() { if (bgmInterval) { clearInterval(bgmInterval); bgmInterval = null; } }
+function stopAdaptiveBGM() {
+  if (bgmGain && audioCtx) {
+    try { bgmGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08); } catch {}
+  }
+  if (bgmInterval) { clearInterval(bgmInterval); bgmInterval = null; }
+}
 function duckBGM(speaking) {
   isSpeakingNow = speaking;
   if (!speaking) smoothedMouth = 0;
@@ -1521,6 +1526,12 @@ function renderLoop() {
   ctx.restore();
 
   drawCleanSubtitlesAndPunch(currentScene.text || '', speaker, currentScene.punch || '', isDarkBg);
+  if (elapsed < 0.18) {
+    ctx.save();
+    ctx.fillStyle = `rgba(11, 14, 20, ${((0.18 - elapsed) / 0.18) * 0.45})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
   requestAnimationFrame(renderLoop);
 }
 renderLoop();
