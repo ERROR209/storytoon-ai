@@ -1,4 +1,4 @@
-const APP_VERSION = 'v50.1';
+const APP_VERSION = 'v50.2';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -406,25 +406,22 @@ function playSFX(type) {
 // ADVANCED HUMAN FILM CREW + PER-CHARACTER REACTION SUPERVISOR
 // =========================================================================
 async function getBestGeminiModel(key) {
+  const defaults = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"];
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { signal: ctrl.signal });
     clearTimeout(timer);
-    if (!res.ok) return ['gemini-3.8-flash', 'gemini-2.5-flash'];
+    if (!res.ok) return defaults;
     const data = await res.json();
     const live = (data.models || [])
-      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map(m => m.name.replace('models/', ''))
-      .filter(name => name.includes('flash') && !name.includes('tts') && !name.includes('image') && !name.includes('audio'));
-    if (live.length > 0) {
-      const clean = live.filter(n => !n.includes("2.0-flash") && !n.includes("1.5"));
-      clean.sort((a, b) => (b.includes("3.8") ? 1 : 0) - (a.includes("3.8") ? 1 : 0));
-      return clean.length > 0 ? clean : ["gemini-3.8-flash", "gemini-2.5-flash"];
-    }
-    return ["gemini-3.8-flash", "gemini-2.5-flash"];
+      .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map(m => m.name.replace("models/", ""))
+      .filter(name => name.includes("flash") && !name.includes("tts") && !name.includes("image") && !name.includes("audio") && !name.includes("2.5") && !name.includes("2.0") && !name.includes("1.5"));
+    live.sort((a, b) => (b.includes("3.8") ? 10 : 0) - (a.includes("3.8") ? 10 : 0));
+    return live.length > 0 ? [...new Set([...live, ...defaults])] : defaults;
   } catch {
-    return ['gemini-3.8-flash', 'gemini-2.5-flash'];
+    return defaults;
   }
 }
 
