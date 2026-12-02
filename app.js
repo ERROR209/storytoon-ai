@@ -1,4 +1,4 @@
-const APP_VERSION = 'v51.1';
+const APP_VERSION = 'v51.2';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1675,7 +1675,9 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
         });
         clearTimeout(timer);
         if (!res.ok) {
-          lastErr = `Key #${kIdx + 1} HTTP ${res.status}`;
+          let errDetail = `HTTP ${res.status}`;
+          try { const eJson = await res.json(); if (eJson.error) errDetail = eJson.error; } catch {}
+          lastErr = `Key #${kIdx + 1}: ${errDetail}`;
           continue;
         }
         const data = await res.json();
@@ -1713,6 +1715,15 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
   }
 
   if (mode === "neural" || mode === "edge") {
+    if (sKey) {
+      try {
+        const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+        setCrewState("sound", "done");
+        return list;
+      } catch (sErr) {
+        setStatus(`🎙️ [Sound Director] Sarvam (${sErr.message}) -> Free Hindi Neural...`);
+      }
+    }
     try {
       const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
       setCrewState("sound", "done");
