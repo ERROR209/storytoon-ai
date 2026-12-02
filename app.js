@@ -1,4 +1,4 @@
-const APP_VERSION = 'v53.0';
+const APP_VERSION = 'v54.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -13,7 +13,7 @@ const scriptEditor = document.getElementById('scriptEditor');
 const statusBar = document.getElementById('statusBar');
 const downloadLink = document.getElementById('downloadLink');
 
-const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym'];
+const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel'];
 const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'sister'];
 
 const randomTopics = [
@@ -171,10 +171,12 @@ function parseCustomUserScript(rawText) {
 
 function parseEpisodeConfig() {
   const val = episodeModeSelect.value;
-  if (val === '1_60') return { totalParts: 1, targetLines: 16, label: '1 Minute (~60s)' };
-  if (val === '1_45') return { totalParts: 1, targetLines: 12, label: 'Single Short (~45s)' };
+  if (val === "single_300") return { totalParts: 1, targetLines: 54, isLongMovie: true, label: "5-Min Continuous Movie" };
+  if (val === "single_150") return { totalParts: 1, targetLines: 28, isLongMovie: true, label: "2.5-Min Continuous Drama" };
+  if (val === "1_60") return { totalParts: 1, targetLines: 16, isLongMovie: false, label: "1 Minute (~60s)" };
+  if (val === "1_45") return { totalParts: 1, targetLines: 12, isLongMovie: false, label: "Single Short (~45s)" };
   const parts = parseInt(val, 10) || 1;
-  return { totalParts: parts, targetLines: 12, label: `${parts}-Part Episode` };
+  return { totalParts: parts, targetLines: 14, isLongMovie: false, label: `${parts}-Part Episode` };
 }
 
 function setCrewState(role, state) {
@@ -436,57 +438,87 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   }
 }
 
-// AGENT 1: UNFILTERED DESI SCRIPTWRITER + PER-CHARACTER REACTION DIRECTOR
+// AGENT 1: INTELLIGENT STORY-AWARE SCRIPTWRITER & SCENE ARCHITECT
 async function runScriptwriterAgent(key, models, topic, partNum, totalParts, prevEnding, targetLines) {
   setCrewState("writer", "active");
-  setStatus(`✍️ [1/4 Unfiltered Writer] Crafting raw Desi hook & ${targetLines}-line script (Part ${partNum}/${totalParts})...`);
+  const isLong = targetLines >= 26;
+  setStatus(`✍️ [1/4 Intelligent Writer] Analyzing story & writing ${targetLines}-line ${isLong ? "Multi-Act Movie" : "script"}...`);
+
   const cont = partNum > 1
     ? `Continue seamlessly from: "${prevEnding}".`
-    : (totalParts > 1 ? `Part 1 of ${totalParts}. End on a wild cliffhanger!` : `Complete short story with a killer callback punchline.`);
+    : (totalParts > 1 ? `Part 1 of ${totalParts}. End on a wild cliffhanger!` : `Complete story with proper setup, twists, and a killer climax punchline.`);
+
+  const actStructure = targetLines >= 50
+    ? `5-ACT FULL MOVIE STRUCTURE (${targetLines} lines total):
+- Act 1 (Lines 1-10): Relatable opening hook + full situation setup with starting characters on screen.
+- Act 2 (Lines 11-22): Complication & new character entry/confrontation.
+- Act 3 (Lines 23-34): Major plot twist, rising tension, and sharp comebacks.
+- Act 4 (Lines 35-44): Secret reveal / climax confrontation (ONLY use "flashback" if the story actually involves a past secret event!).
+- Act 5 (Lines 45-${targetLines}): Explosive finale, karma/roast, and unforgettable callback punchline.`
+    : (targetLines >= 26
+      ? `4-ACT DRAMA STRUCTURE (${targetLines} lines total):
+- Act 1 (Lines 1-7): Clear setup & hook with starting characters physically present.
+- Act 2 (Lines 8-14): Unexpected entry & conflict escalation.
+- Act 3 (Lines 15-22): Big twist & reveal (use "flashback" ONLY if a past event is actually being revealed!).
+- Act 4 (Lines 23-${targetLines}): Savage climax & final punchline.`
+      : `3-ACT CRISP ARC (${targetLines} lines): Strong hook -> Escalating twist -> Killer punchline.`);
 
   const genre = toneSelect.value;
-  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (CarryMinati / BB Ki Vines / Ashish Chanchlani vibe)! Characters roast each other mercilessly using natural Indian street slang & mild gaaliyan (\"saale\", \"kamine\", \"harami\", \"chomu\", \"ullu ke patthe\", \"abey bsdk\", \"nikamme\", \"tharki\") + bold naughty/double-meaning adult banter when talking about girls, dates, or night scenes! Zero boring moral gyaan!";
+  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (CarryMinati / BB Ki Vines / Ashish Chanchlani vibe)! Natural Indian street slang (\"saale\", \"kamine\", \"harami\", \"chomu\", \"tharki\") + bold naughty banter when relevant. Zero boring moral gyaan!";
+  if (genre.includes("Double Meaning")) styleDirection = "BOLD 18+ DOUBLE MEANING (NAUGHTY DESI) COMEDY! Spicy misunderstandings, naughty teasing, and raw Desi slang!";
+  else if (genre.includes("Savage")) styleDirection = "ULTRA SAVAGE & BRUTAL ROAST! Ruthless insults and raw Desi comebacks!";
+  else if (genre.includes("Emotional")) styleDirection = "DEEP EMOTIONAL & RELATABLE Hinglish drama with heartfelt twists.";
+  else if (genre.includes("Dark")) styleDirection = "DARK COMEDY & IRONIC TWIST! Catching someone red-handed or savage karma.";
+  else if (genre.includes("Relatable")) styleDirection = "Relatable, witty Indian Hinglish banter like NOT YOUR TYPE with natural slang and sharp comic timing.";
 
-  if (genre.includes("Double Meaning")) {
-    styleDirection = "BOLD 18+ DOUBLE MEANING (NAUGHTY DESI) COMEDY! Heavy adult innuendos, spicy bedroom/gym/date misunderstandings, naughty teasing between friends or couple, and raw Desi slang (\"saale\", \"tharki\", \"kamine\") that hilariously turns out to be about gaming, food, or gym in the climax!";
-  } else if (genre.includes("Savage")) {
-    styleDirection = "ULTRA SAVAGE & BRUTAL ROAST! Ruthless personal insults, raw Desi gaali-style comebacks (\"saale\", \"harami\", \"chomu\", \"aukaat dekh\"), zero mercy!";
-  } else if (genre.includes("Emotional")) {
-    styleDirection = "DEEP EMOTIONAL & RELATABLE storytelling! Heartfelt Hinglish conversation about life, heartbreak, career, and reality checks.";
-  } else if (genre.includes("Dark")) {
-    styleDirection = "DARK COMEDY & IRONIC TWIST! Clever betrayal, catching someone red-handed, or savage karma — WITHOUT killing characters!";
-  } else if (genre.includes("Relatable")) {
-    styleDirection = "Relatable, witty Indian Hinglish banter like NOT YOUR TYPE with natural friend-group slang (\"saale\", \"bhai\", \"kamine\") and a sharp punchline.";
-  }
-
-  const prompt = `You are an unfiltered, top-tier Indian YouTube comedy scriptwriter & acting director (BB Ki Vines / CarryMinati / NOT YOUR TYPE style).
-Write an EXACTLY ${targetLines}-line raw Hinglish dialogue script about: "${topic}".
+  const prompt = `You are an intelligent Indian YouTube story architect & comedy director (BB Ki Vines / Ashish Chanchlani / NOT YOUR TYPE).
+Write an EXACTLY ${targetLines}-line Hinglish dialogue script for: "${topic}".
 STYLE & TONE: ${styleDirection}
 ${cont}
+${actStructure}
 
-VIRAL RETENTION & STORY LOGIC RULES:
-1. LOGICAL STORY ARC & CLEAR SETUP: Build a proper, hilarious, easy-to-follow story with a strong hook at the start, natural build-up in the middle, and an unforgettable twist/punchline at the end — every line must make complete sense!
-2. NATURAL DESI SLANG & NAUGHTY BANTER: Write how real Indian guys and couples actually talk in private — use spicy teasing, naughty double-meanings, and raw Desi slang ("saale", "kamine", "harami", "tharki", "chomu", "abey bsdk") naturally where anger or roasting happens.
-3. STRICT CHARACTER ENTRY ("cast"): Do NOT put a character in "cast" before they physically arrive in the scene! Only add "villain" / "gf" / "sister" / "bhabhi" / "mom" to "cast" in the exact scene where they enter and speak!
-4. PER-CHARACTER INDIVIDUAL REACTIONS ("reactions"): Assign a separate, realistic emotion to EVERY character present in "cast" based on the scene context ("normal", "shocked", "smug", "angry", "crying", "sweat").
-   - Example 1 (Boss catches employees gossiping): {"villain": "angry", "hero": "sweat", "bro": "shocked"}
-   - Example 2 (GF/Mom catches BF): {"mom": "angry", "gf": "shocked", "hero": "sweat"}
-5. ROLE IDS:
-   - Male roles: "hero", "bro", "villain" (Boss/Sir/Teacher/Dad), "npc".
-   - Female roles: "gf", "sister", "bhabhi", "mom" (Aunty/Mummy).
-6. STORY-MATCHED LOCATIONS ("location"): Choose from: "room", "cafe", "college", "office", "park", "street", "hospital", "gym".
-7. DIRECT SPOKEN DIALOGUE ONLY: 100% ROMAN ENGLISH LETTERS ONLY (never Hindi Devanagari in "text").
-8. EXACT LENGTH: Return EXACTLY ${targetLines} dialogue objects inside "scenes" (10-14 words per line).
-9. LIGHTING: "pastel", "night", or "dramatic".
-10. PUNCH TEXT ("punch"): Short 1-to-3 word bold label for key moments (or "" for normal lines).
+INTELLIGENT SCENE & CAST UNDERSTANDING RULES:
+1. COMPLETE CAST PRESENCE: Every character mentioned in the topic MUST appear and participate!
+   - If the topic has 2 girlfriends (1st GF + 2nd GF), use "gf" for 1st GF and "bhabhi" (or "sister") for 2nd GF so BOTH appear together on screen without replacing each other!
+   - Available roles: Male ("hero", "bro", "villain" [Boss/Dad/Teacher/Uncle], "npc"), Female ("gf", "bhabhi", "sister", "mom" [Aunty/Mummy]).
+2. CONTEXT-SMART SCENE TYPE ("sceneType"):
+   - "live" (DEFAULT for 90%+ scenes): Present-moment action in the main location.
+   - "flashback" (STRICTLY CONDITIONAL!): Set "sceneType": "flashback" ONLY when a character explicitly reveals or recalls a past secret event (like a past club/hotel night, yesterday's betrayal, or childhood memory) AND set "location" to where that past event happened ("club", "hotel", "room", "street", "college", etc.). NEVER add a flashback if the story doesn't need one!
+   - "climax_closeup": Use for shocking reveals ("Hello Jiju!", caught red-handed, betrayal twist) to trigger a dramatic close-up reaction shot.
+3. STRICT CHARACTER ENTRY ("cast"): Up to 4 characters on screen (e.g. ["hero", "gf", "bhabhi", "sister"]). Only add a character to "cast" when they are physically in that scene!
+4. PER-CHARACTER REACTIONS ("reactions"): Assign individual emotion ("normal", "shocked", "smug", "angry", "crying", "sweat") to EVERY character in "cast".
+5. DIALOGUE QUALITY: 100% ROMAN ENGLISH LETTERS ONLY (never Hindi Devanagari in "text"). 10-14 natural spoken words per line.
+6. LOCATIONS: "room", "cafe", "college", "office", "park", "street", "hospital", "gym", "club", "hotel".
+7. LIGHTING: "pastel", "night", or "dramatic".
+8. PUNCH ("punch"): 1-to-3 word bold label on key beats (or "").
 
 Return ONLY a JSON object:
 {
-  "bible": { "primaryLocation": "office", "characters": ["hero", "bro", "villain"], "summary": "1-sentence plot" },
+  "bible": { "primaryLocation": "cafe", "hasFlashback": false, "characters": ["hero", "gf"], "summary": "Plot summary" },
   "scenes": [
-    {"char":"villain","cast":["hero","bro","villain"],"reactions":{"hero":"sweat","bro":"shocked","villain":"angry"},"location":"office","lighting":"dramatic","punch":"Boss Entry","text":"10-14 words punchy raw Roman Hinglish"}
+    {"char":"gf","cast":["hero","gf"],"reactions":{"hero":"smug","gf":"smug"},"sceneType":"live","location":"cafe","lighting":"pastel","punch":"Coffee Date","text":"10-14 words punchy raw Roman Hinglish"}
   ]
 }`;
+
+  // For 5-min movies (54 lines), generate in 2 seamless halves (27 + 27) so output never truncates
+  if (targetLines >= 48) {
+    const half1 = Math.floor(targetLines / 2);
+    const half2 = targetLines - half1;
+    setStatus(`✍️ [1/4 Intelligent Writer] Writing Part A (Acts 1-3: ${half1} lines)...`);
+    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "
+Write Acts 1 to 3 ONLY and stop right at the biggest midpoint twist!";
+    const r1 = await callGeminiAgent(key, models, p1, 0.88, true);
+    const s1 = Array.isArray(r1) ? r1 : (r1.scenes || []);
+    const lastContext = s1.slice(-3).map(s => `${s.char}: ${s.text}`).join(" | ");
+
+    setStatus(`✍️ [1/4 Intelligent Writer] Writing Part B (Acts 4-5 Climax: ${half2} lines)...`);
+    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `
+Continue directly from midpoint: "${lastContext}". Write Acts 4 to 5 (reveal + explosive climax)!`;
+    const r2 = await callGeminiAgent(key, models, p2, 0.88, true);
+    const s2 = Array.isArray(r2) ? r2 : (r2.scenes || []);
+    setCrewState("writer", "done");
+    return [...s1, ...s2];
+  }
 
   const result = await callGeminiAgent(key, models, prompt, 0.88, true);
   setCrewState("writer", "done");
@@ -573,11 +605,23 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
       s.other = s.cast.find(c => c !== s.char) || 'bro';
     }
 
-    // 4. Cameraman Auto-Framing Rule
-    if (s.cast.length >= 3) {
-      s.shot = 'wide';
-    } else if (s.shot !== 'normal' && s.shot !== 'in') {
-      s.shot = 'normal';
+    // 4. Intelligent Scene Type & Cameraman Auto-Framing Rule
+    const hasPastTrigger = /\b(yaad\s*hai|pichli\s*raat|kal\s*raat|club\s*mein|hotel\s*mein|flashback|pehle\s*bhi|us\s*raat|last\s*night)\b/.test(txt);
+    if (s.sceneType === "flashback" && !hasPastTrigger) {
+      s.sceneType = "live";
+    }
+    if (s.sceneType === "flashback") {
+      s.lighting = "night";
+      if (/club|party|drink|tequila|dance/.test(txt)) s.location = "club";
+      else if (/hotel|bed|soyi|soya|room/.test(txt)) s.location = "hotel";
+    }
+
+    if (s.sceneType === "climax_closeup") {
+      s.shot = "in";
+    } else if (s.cast.length >= 3) {
+      s.shot = "wide";
+    } else if (s.shot !== "normal" && s.shot !== "in") {
+      s.shot = "normal";
     }
 
     // 5. Location Continuity
@@ -714,6 +758,38 @@ function getCharacterPalette(char, loc = 'room') {
     pal.collar = '#cbd5e1';
     pal.pants = '#0f172a';
     if (!isFemaleChar(char)) pal.tie = char === 'hero' ? '#2563eb' : (char === 'villain' ? '#f59e0b' : '#dc2626');
+  } else if (loc === "club") {
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, "#090514");
+    wall.addColorStop(1, "#1e1b4b");
+    ctx.fillStyle = wall;
+    ctx.fillRect(-W, -H, W * 3, floorY + H);
+    const pulse = (Math.sin(frameTick * 0.15) + 1) * 0.5;
+    ctx.fillStyle = `rgba(236, 72, 153, ${0.16 + pulse * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(W * 0.2, 0); ctx.lineTo(W * 0.55, floorY); ctx.lineTo(W * 0.05, floorY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.16 + (1 - pulse) * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(W * 0.8, 0); ctx.lineTo(W * 0.95, floorY); ctx.lineTo(W * 0.45, floorY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 95, floorY - 460, 190, 68, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f472b6"; ctx.font = "900 20px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("VIP NIGHT CLUB", W * 0.5, floorY - 418);
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(-W, floorY, W * 3, H * 2);
+
+  } else if (loc === "hotel") {
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, "#1e1b2e");
+    wall.addColorStop(1, "#312e59");
+    ctx.fillStyle = wall;
+    ctx.fillRect(-W, -H, W * 3, floorY + H);
+    ctx.fillStyle = "#4c1d95"; ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 140, floorY - 145, 280, 145, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 115, floorY - 125, 95, 36, 10); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(W * 0.5 + 20, floorY - 125, 95, 36, 10); ctx.fill();
+    ctx.fillStyle = "#1e1b4b";
+    ctx.fillRect(-W, floorY, W * 3, H * 2);
+
   } else if (loc === 'gym') {
     pal.vest = true;
     pal.shirt = char === 'hero' ? '#38bdf8' : (char === 'bro' ? '#fb923c' : '#f472b6');
@@ -1437,7 +1513,7 @@ function renderLoop() {
   const shot = isMultiCast ? 'wide' : (currentScene.shot === 'in' ? 'in' : 'normal');
   const loc = currentScene.location || 'room';
   const lighting = currentScene.lighting || 'pastel';
-  const isDarkBg = lighting === 'night' || lighting === 'dramatic' || loc === 'gym';
+  const isDarkBg = lighting === 'night' || lighting === 'dramatic' || loc === 'gym' || loc === 'club' || loc === 'hotel';
 
   ctx.save();
   const speakerEm = getCharEmotionForScene(currentScene, speaker, true);
@@ -1517,7 +1593,22 @@ function renderLoop() {
   ctx.restore();
 
   const cleanSub = (currentScene.text || '').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
-  drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || '', isDarkBg);
+  if (currentScene.sceneType === "flashback") {
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.beginPath(); ctx.roundRect(24, 24, 175, 36, 8); ctx.fill();
+    ctx.fillStyle = "#fbbf24"; ctx.font = "900 17px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("⏪ FLASHBACK", 111, 48);
+    ctx.restore();
+  } else if (currentScene.sceneType === "climax_closeup" || speakerEm === "shocked") {
+    const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.25, W * 0.5, H * 0.45, W * 0.78);
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || "", isDarkBg);
   if (elapsed < 0.18) {
     ctx.save();
     ctx.fillStyle = `rgba(11, 14, 20, ${((0.18 - elapsed) / 0.18) * 0.45})`;
@@ -1928,51 +2019,50 @@ function triggerAutoDownload(blob, filename) {
 
 async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true, autoSave = false) {
   const litScenes = runContinuityAndCostumeSupervisor(scenes, topicInput.value.trim());
-  const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : '';
-  const currentHash = JSON.stringify(litScenes.map(s => `${s.char}:${s.emotion}:${s.text}`));
-  let audioList = [];
-  const allMic = litScenes.every((_, idx) => !!customMicBuffers[idx]);
+  const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : "";
+  const BATCH_SIZE = 8;
 
-  if (allMic) {
-    setCrewState('sound', 'done');
-    audioList = litScenes.map((_, idx) => customMicBuffers[idx]);
-  } else if (cachedScriptHash === currentHash && cachedAudioSlices.length === litScenes.length) {
-    setCrewState('sound', 'done');
-    audioList = litScenes.map((_, idx) => customMicBuffers[idx] || cachedAudioSlices[idx]);
-  } else {
-    cachedAudioSlices = await runSoundArtistAgent(litScenes, partLabel);
-    cachedScriptHash = currentHash;
-    audioList = litScenes.map((_, idx) => customMicBuffers[idx] || cachedAudioSlices[idx]);
-  }
-
-  setCrewState('editor', 'active');
+  setCrewState("sound", "active");
+  setCrewState("editor", "active");
   let recorderSession = recordVideo ? await createBulletproofRecorder() : null;
   startAdaptiveBGM();
-  for (let i = 0; i < litScenes.length; i++) {
-    currentScene = litScenes[i];
-    sceneStartTime = performance.now();
-    playSFX(litScenes[i].sfx);
-    if (prepareTextForTTS(litScenes[i].text).hasCensor) setTimeout(playCensorBeep, 350);
-    setStatus(`✂️ [Editor] Shooting Take ${i + 1}/${litScenes.length} [${litScenes[i].cast.length}P • ${litScenes[i].location.toUpperCase()}] ${partLabel}...`);
-    await playAudioOnce(audioList[i], litScenes[i].char, litScenes[i].emotion);
+
+  for (let start = 0; start < litScenes.length; start += BATCH_SIZE) {
+    const batch = litScenes.slice(start, start + BATCH_SIZE);
+    const batchLabel = `${partLabel} [Scenes ${start + 1}-${start + batch.length}/${litScenes.length}]`;
+    const batchAudio = await runSoundArtistAgent(batch, batchLabel);
+
+    for (let j = 0; j < batch.length; j++) {
+      const idx = start + j;
+      const sc = batch[j];
+      const buf = customMicBuffers[idx] || batchAudio[j];
+      currentScene = sc;
+      sceneStartTime = performance.now();
+      playSFX(sc.sfx);
+      if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
+      setStatus(`✂️ [Editor] Shooting ${idx + 1}/${litScenes.length} [${sc.sceneType === "flashback" ? "⏪ FLASHBACK" : sc.location.toUpperCase()}] ${partLabel}...`);
+      await playAudioOnce(buf, sc.char, sc.emotion);
+    }
   }
+
   stopAdaptiveBGM();
+  setCrewState("sound", "done");
 
   if (recorderSession) {
-    setStatus(`📦 [Editor] Saving Final Video ${partLabel}...`);
+    setStatus(`📦 [Editor] Finalizing Continuous Video ${partLabel}...`);
     const { blob, ext, secs } = await recorderSession.stop();
-    setCrewState('editor', 'done');
-    const fname = `storytoon_${APP_VERSION}_part${partNum}of${totalParts}_${secs}s.${ext}`;
+    setCrewState("editor", "done");
+    const fname = `storytoon_${APP_VERSION}_${secs}s.${ext}`;
     if (autoSave) triggerAutoDownload(blob, fname);
     else {
       downloadLink.href = URL.createObjectURL(blob);
       downloadLink.download = fname;
-      downloadLink.classList.remove('hidden');
+      downloadLink.classList.remove("hidden");
     }
     return { secs, sizeKB: Math.round(blob.size / 1024), ext };
   }
-  setCrewState('editor', 'done');
-  return { secs: 0, sizeKB: 0, ext: 'webm' };
+  setCrewState("editor", "done");
+  return { secs: 0, sizeKB: 0, ext: "webm" };
 }
 
 document.getElementById('oneClickAutoBtn').onclick = async () => {
