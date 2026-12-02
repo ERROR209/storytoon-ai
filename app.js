@@ -1,4 +1,4 @@
-const APP_VERSION = 'v51.0';
+const APP_VERSION = 'v51.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1605,21 +1605,16 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 }
 
 
-async function fetchBackendTTSPerScene(scenes, provider = 'edge', partLabel = '') {
-  const label = provider === 'sarvam' ? 'Sarvam AI Human Voice' : (provider === 'openaifm' ? 'OpenAI.fm Expressive Actor' : (provider === 'hf' ? 'HuggingFace Natural AI' : 'Natural Indian Neural'));
+async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = "") {
+  const label = provider === "sarvam" ? "Sarvam AI Human Voice" : "Natural Hindi Neural";
   const buffers = [];
   for (let i = 0; i < scenes.length; i++) {
     setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
     try {
       buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
     } catch (err) {
-      if (provider === 'sarvam') throw new Error(`Sarvam AI Error: ${err.message}`);
-      await sleep(500);
-      try {
-        buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
-      } catch {
-        buffers.push(createSilentBuffer(Math.max(2.4, (scenes[i].text || '').split(' ').length * 0.36)));
-      }
+      await sleep(400);
+      buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
     }
   }
   return buffers;
@@ -1717,10 +1712,20 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
     return list;
   }
 
-  if (mode === 'neural' || mode === 'edge') {
-    const list = await fetchBackendTTSPerScene(scenes, 'neural', partLabel);
-    setCrewState('sound', 'done');
-    return list;
+  if (mode === "neural" || mode === "edge") {
+    try {
+      const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    } catch (neuralErr) {
+      if (keysList.length > 0) {
+        setStatus(`🎙️ [Sound Director] Neural (${neuralErr.message}) -> Gemini 4-Actor Studio...`);
+        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
+        setCrewState("sound", "done");
+        return list;
+      }
+      throw neuralErr;
+    }
   }
 
   if (mode === 'hf') {

@@ -10,17 +10,7 @@ function polishDesiPhonetics(text) {
     .replace(/\bkamine\b/gi, 'kameeney')
     .replace(/\bkamina\b/gi, 'kameenaa')
     .replace(/\bharami\b/gi, 'haraamee')
-    .replace(/\bchutiya\b/gi, 'chootiyaa')
-    .replace(/\bchutiye\b/gi, 'chootiyey')
-    .replace(/\bbhosdike\b/gi, 'bhosdeekey')
-    .replace(/\bmadarchod\b/gi, 'maadarchod')
-    .replace(/\bbehenchod\b/gi, 'behanchod')
-    .replace(/\bgandu\b/gi, 'gaandoo')
-    .replace(/\btharki\b/gi, 'tharrkee')
     .replace(/\bchomu\b/gi, 'chomoo')
-    .replace(/\bpagli\b/gi, 'paglee')
-    .replace(/\bchoti\b/gi, 'chhotee')
-    .replace(/\bchhoti\b/gi, 'chhotee')
     .replace(/\bdidi\b/gi, 'deedee')
     .replace(/\bbehen\b/gi, 'behan')
     .replace(/\bbhabhi\b/gi, 'bhaabhee')
@@ -28,8 +18,6 @@ function polishDesiPhonetics(text) {
     .replace(/\btujhe\b/gi, 'tujhey')
     .replace(/\bkyun\b/gi, 'kyoon')
     .replace(/\bkyu\b/gi, 'kyoo')
-    .replace(/\baukaat\b/gi, 'aukaat')
-    .replace(/\baukad\b/gi, 'aukaat')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -93,14 +81,19 @@ async function runEdgeCommunicate(text, voice, pitch, rate) {
   return Buffer.concat(chunks);
 }
 
-async function synthesizeEdgeReliable(text, char = 'hero', emotion = 'normal') {
-  const cleaned = polishDesiPhonetics(text) || 'Haan bhai';
-  const { voice, fallbackVoice, pitch, rate } = getCharacterVoiceConfig(char, emotion);
-  try {
-    return await runEdgeCommunicate(cleaned, voice, pitch, rate);
-  } catch {
-    return await runEdgeCommunicate(cleaned, fallbackVoice, pitch, rate);
-  }
+async function synthesizeGoogleHindiFallback(text) {
+  const clean = text.slice(0, 195);
+  const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=hi&q=${encodeURIComponent(clean)}`;
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    }
+  });
+  if (!res.ok) throw new Error(`Google TTS HTTP ${res.status}`);
+  const arr = await res.arrayBuffer();
+  const buf = Buffer.from(arr);
+  if (buf.length < 400) throw new Error('Empty Google TTS audio');
+  return buf;
 }
 
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '') {
@@ -188,10 +181,40 @@ module.exports = async (req, res) => {
       return res.status(200).send(out.buffer);
     }
 
-    const audioBuf = await synthesizeEdgeReliable(text.trim(), char, emotion);
+    const cleaned = polishDesiPhonetics(text.trim()) || 'Haan bhai';
+    const { voice, fallbackVoice, pitch, rate } = getCharacterVoiceConfig(char, emotion);
+
+    // 1. Try Edge Hindi Neural
+    try {
+      const buf = await runEdgeCommunicate(cleaned, voice, pitch, rate);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(buf);
+    } catch {}
+
+    // 2. Try Edge Indian English Neural
+    try {
+      const buf = await runEdgeCommunicate(cleaned, fallbackVoice, pitch, rate);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(buf);
+    } catch {}
+
+    // 3. Try Sarvam AI automatically if key is provided
+    if (sarvamKey && sarvamKey.trim()) {
+      try {
+        const out = await synthesizeSarvamTTS(text.trim(), char, emotion, sarvamKey.trim());
+        res.setHeader('Content-Type', out.mime);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(out.buffer);
+      } catch {}
+    }
+
+    // 4. Guaranteed Free Google Hindi TTS Fallback (Never fails on Vercel)
+    const gBuf = await synthesizeGoogleHindiFallback(cleaned);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).send(audioBuf);
+    return res.status(200).send(gBuf);
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
