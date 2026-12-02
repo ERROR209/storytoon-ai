@@ -1,31 +1,11 @@
 const { Communicate } = require('edge-tts-universal');
 
 function polishDesiPhonetics(text) {
-  return String(text || '')
-    .replace(/[^\x00-\x7F]/g, ' ')
-    .replace(/\babey\b/gi, 'abay')
-    .replace(/\bsaale\b/gi, 'saaley')
-    .replace(/\bsaala\b/gi, 'saalaa')
-    .replace(/\bsaali\b/gi, 'saalee')
-    .replace(/\bkamine\b/gi, 'kameeney')
-    .replace(/\bkamina\b/gi, 'kameenaa')
-    .replace(/\bharami\b/gi, 'haraamee')
-    .replace(/\bchomu\b/gi, 'chomoo')
-    .replace(/\bdidi\b/gi, 'deedee')
-    .replace(/\bbehen\b/gi, 'behan')
-    .replace(/\bbhabhi\b/gi, 'bhaabhee')
-    .replace(/\btune\b/gi, 'tooney')
-    .replace(/\btujhe\b/gi, 'tujhey')
-    .replace(/\bkyun\b/gi, 'kyoon')
-    .replace(/\bkyu\b/gi, 'kyoo')
-    .replace(/\bdaamaad\b/gi, 'damaad')
-    .replace(/\bsannata\b/gi, 'sannaataa')
-    .replace(/\bkhandan\b/gi, 'khaandaan')
-    .replace(/\bshakal\b/gi, 'shakl')
-    .replace(/\bizzat\b/gi, 'izz-zat')
-    .replace(/\bbeizzati\b/gi, 'bay-izzatee')
-    .replace(/\saukaat\b/gi, 'aukaat')
-    .replace(/\s+/g, ' ')
+  return String(text || "")
+    .replace(/[^\x00-\x7F]/g, " ")
+    .replace(/\bsannata\b/gi, "sannaata")
+    .replace(/\bkhandan\b/gi, "khaandaan")
+    .replace(/\s+/g, " ")
     .trim();
 }
 

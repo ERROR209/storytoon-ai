@@ -1,4 +1,4 @@
-const APP_VERSION = 'v52.1';
+const APP_VERSION = 'v53.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -562,7 +562,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
       const fallbackOther = (s.other && s.other !== s.char) ? s.other : (s.char === 'hero' ? 'bro' : 'hero');
       castList.push(fallbackOther);
     }
-    if (castList.length > 3) castList = castList.slice(0, 3);
+    if (castList.length > 4) castList = castList.slice(0, 4);
     s.cast = castList;
     s.other = castList.find(c => c !== s.char) || 'bro';
 
@@ -756,8 +756,19 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = '#e2e8f0'; ctx.font = '600 13px system-ui, sans-serif';
     ctx.fillText('Coffee • Chai • Pizza', W * 0.5, floorY - 418);
 
-    ctx.fillStyle = isNight ? '#1c1917' : '#d6a87c';
+    ctx.fillStyle = isNight ? "#1c1917" : "#d6a87c";
     ctx.fillRect(-W, floorY, W * 3, H * 2);
+    // Cozy Cafe Table & Coffee Cups
+    const tx = W * 0.5, ty = floorY - 76;
+    ctx.fillStyle = "#78350f"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 3;
+    ctx.fillRect(tx - 6, ty, 12, 76);
+    ctx.beginPath(); ctx.roundRect(tx - 48, ty + 70, 96, 10, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#92400e";
+    ctx.beginPath(); ctx.roundRect(tx - 78, ty - 8, 156, 14, 7); ctx.fill(); ctx.stroke();
+    [tx - 34, tx + 34].forEach(cx => {
+      ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(cx - 10, ty - 26, 20, 18, 4); ctx.fill(); ctx.stroke();
+    });
 
   } else if (loc === 'college') {
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
@@ -1079,7 +1090,7 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
   // Individual listener gesture matches their own emotion!
   const effGesture = isSpeaker
     ? gesture
-    : (emotion === 'shocked' ? 'shocked_hands'
+    : (emotion === 'shocked' ? (char === 'bro' ? 'shocked_hands' : 'facepalm')
       : (emotion === 'sweat' || emotion === 'crying' ? 'facepalm'
         : (emotion === 'smug' || emotion === 'angry' ? 'crossed' : 'idle')));
   const shoulderX = fem ? 33 : 38;
@@ -1420,7 +1431,7 @@ function renderLoop() {
   let castList = Array.isArray(currentScene.cast) && currentScene.cast.length >= 2
     ? currentScene.cast
     : [speaker, (currentScene.other && currentScene.other !== speaker) ? currentScene.other : (speaker === 'hero' ? 'bro' : 'hero')];
-  if (!castList.includes(speaker)) castList = [speaker, ...castList.slice(0, 2)];
+  if (!castList.includes(speaker)) castList = [speaker, ...castList.slice(0, 3)];
 
   const isMultiCast = castList.length >= 3;
   const shot = isMultiCast ? 'wide' : (currentScene.shot === 'in' ? 'in' : 'normal');
@@ -1448,18 +1459,19 @@ function renderLoop() {
 
     drawPastelEnvironment(loc, lighting);
 
-    const slots = [W * 0.19, W * 0.50, W * 0.81];
+    const isFour = castList.length >= 4;
+    const slots = isFour ? [W * 0.14, W * 0.38, W * 0.62, W * 0.86] : [W * 0.19, W * 0.50, W * 0.81];
+    const slotScale = isFour ? 0.80 : 0.90;
     const speakerIdx = castList.indexOf(speaker);
 
     castList.forEach((role, idx) => {
       if (role === speaker) return;
-      // Left slot always looks right (+1), Right slot always looks left (-1), Middle slot looks directly at active speaker!
-      const lookDir = idx === 0 ? 1 : (idx === 2 ? -1 : (speakerIdx === 0 ? -1 : 1));
+      const lookDir = idx < speakerIdx ? 1 : -1;
       const roleEm = getCharEmotionForScene(currentScene, role, false);
-      drawPastelCharacter(role, roleEm, 'idle', 0, slots[idx], groundY, baseScale * 0.90, false, lookDir, 'none', loc);
+      drawPastelCharacter(role, roleEm, "idle", 0, slots[idx], groundY, baseScale * slotScale, false, lookDir, "none", loc);
     });
-    const spLook = speakerIdx === 0 ? 1 : (speakerIdx === 2 ? -1 : (speaker === 'hero' ? 1 : -1));
-    drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, slots[speakerIdx], groundY, baseScale * 0.94, true, spLook, activeProp, loc);
+    const spLook = speakerIdx === 0 ? 1 : (speakerIdx === slots.length - 1 ? -1 : (speakerIdx > 1 ? -1 : 1));
+    drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, slots[speakerIdx], groundY, baseScale * (isFour ? 0.84 : 0.94), true, spLook, activeProp, loc);
 
   } else if (shot === 'in') {
     // Clean Solo Close-up: Hides listener cleanly so nobody gets half-cropped at screen edge!
@@ -1504,7 +1516,8 @@ function renderLoop() {
   }
   ctx.restore();
 
-  drawCleanSubtitlesAndPunch(currentScene.text || '', speaker, currentScene.punch || '', isDarkBg);
+  const cleanSub = (currentScene.text || '').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+  drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || '', isDarkBg);
   if (elapsed < 0.18) {
     ctx.save();
     ctx.fillStyle = `rgba(11, 14, 20, ${((0.18 - elapsed) / 0.18) * 0.45})`;
@@ -1539,7 +1552,7 @@ function trimDeadSilence(buf, isLastScene = false) {
   while (start < end && Math.abs(data[start]) < threshold) start++;
   while (end > start && Math.abs(data[end]) < threshold) end--;
   start = Math.max(0, start - Math.floor(sr * 0.05));
-  const tailPad = isLastScene ? 0.35 : 0.10;
+  const tailPad = isLastScene ? 0.65 : 0.12;
   end = Math.min(data.length, end + Math.floor(sr * tailPad));
   const len = Math.max(200, end - start);
   const out = audioCtx.createBuffer(1, len, sr);
