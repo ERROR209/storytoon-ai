@@ -1,4 +1,4 @@
-const APP_VERSION = 'v52.0';
+const APP_VERSION = 'v52.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -436,65 +436,59 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   }
 }
 
-// AGENT 1: ON-THE-SPOT LIVE SCENE SCRIPTWRITER + ACTING DIRECTOR
+// AGENT 1: UNFILTERED DESI SCRIPTWRITER + PER-CHARACTER REACTION DIRECTOR
 async function runScriptwriterAgent(key, models, topic, partNum, totalParts, prevEnding, targetLines) {
   setCrewState("writer", "active");
-  setStatus(`✍️ [1/4 Live Scene Writer] Creating on-the-spot acting script (${targetLines} punchy lines)...`);
+  setStatus(`✍️ [1/4 Unfiltered Writer] Crafting raw Desi hook & ${targetLines}-line script (Part ${partNum}/${totalParts})...`);
   const cont = partNum > 1
-    ? `Continue LIVE action seamlessly from: "${prevEnding}".`
-    : (totalParts > 1 ? `Part 1 of ${totalParts}. End on a live cliffhanger!` : `Complete on-the-spot comedy sketch with a killer twist ending.`);
+    ? `Continue seamlessly from: "${prevEnding}".`
+    : (totalParts > 1 ? `Part 1 of ${totalParts}. End on a wild cliffhanger!` : `Complete short story with a killer callback punchline.`);
 
   const genre = toneSelect.value;
-  let styleDirection = "RAW UNFILTERED DESI YOUTUBE SKETCH (BB Ki Vines / Ashish Chanchlani / Harsh Beniwal live acting style)! Characters roast each other live in the moment using natural Indian slang (\"saale\", \"kamine\", \"harami\", \"chomu\", \"tharki\") + bold naughty/double-meaning banter when talking about dates or girls!";
+  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (CarryMinati / BB Ki Vines / Ashish Chanchlani vibe)! Characters roast each other mercilessly using natural Indian street slang & mild gaaliyan (\"saale\", \"kamine\", \"harami\", \"chomu\", \"ullu ke patthe\", \"abey bsdk\", \"nikamme\", \"tharki\") + bold naughty/double-meaning adult banter when talking about girls, dates, or night scenes! Zero boring moral gyaan!";
 
   if (genre.includes("Double Meaning")) {
-    styleDirection = "BOLD 18+ DOUBLE MEANING (NAUGHTY DESI) LIVE SKETCH! Heavy adult innuendos, spicy misunderstandings happening right now on the spot, naughty teasing between characters, and raw Desi slang!";
+    styleDirection = "BOLD 18+ DOUBLE MEANING (NAUGHTY DESI) COMEDY! Heavy adult innuendos, spicy bedroom/gym/date misunderstandings, naughty teasing between friends or couple, and raw Desi slang (\"saale\", \"tharki\", \"kamine\") that hilariously turns out to be about gaming, food, or gym in the climax!";
   } else if (genre.includes("Savage")) {
-    styleDirection = "ULTRA SAVAGE & BRUTAL LIVE ROAST! Ruthless face-to-face insults, raw Desi comebacks (\"saale\", \"harami\", \"chomu\", \"aukaat dekh\"), zero mercy!";
+    styleDirection = "ULTRA SAVAGE & BRUTAL ROAST! Ruthless personal insults, raw Desi gaali-style comebacks (\"saale\", \"harami\", \"chomu\", \"aukaat dekh\"), zero mercy!";
   } else if (genre.includes("Emotional")) {
-    styleDirection = "DEEP EMOTIONAL & RELATABLE LIVE CONVERSATION! Heartfelt face-to-face Hinglish drama about love, life, and reality checks.";
+    styleDirection = "DEEP EMOTIONAL & RELATABLE storytelling! Heartfelt Hinglish conversation about life, heartbreak, career, and reality checks.";
   } else if (genre.includes("Dark")) {
-    styleDirection = "DARK COMEDY & LIVE PLOT TWIST! Catching someone red-handed on the spot or savage karma — WITHOUT killing characters!";
+    styleDirection = "DARK COMEDY & IRONIC TWIST! Clever betrayal, catching someone red-handed, or savage karma — WITHOUT killing characters!";
   } else if (genre.includes("Relatable")) {
-    styleDirection = "Relatable, witty Indian Hinglish live sketch like NOT YOUR TYPE with natural slang (\"saale\", \"bhai\", \"kamine\") and sharp comic timing.";
+    styleDirection = "Relatable, witty Indian Hinglish banter like NOT YOUR TYPE with natural friend-group slang (\"saale\", \"bhai\", \"kamine\") and a sharp punchline.";
   }
 
-  const prompt = `You are a top Indian YouTube sketch comedy writer & live acting director (BB Ki Vines / Ashish Chanchlani / NOT YOUR TYPE).
-Write an EXACTLY ${targetLines}-line LIVE ON-THE-SPOT dialogue sketch about: "${topic}".
+  const prompt = `You are an unfiltered, top-tier Indian YouTube comedy scriptwriter & acting director (BB Ki Vines / CarryMinati / NOT YOUR TYPE style).
+Write an EXACTLY ${targetLines}-line raw Hinglish dialogue script about: "${topic}".
 STYLE & TONE: ${styleDirection}
 ${cont}
 
-CRITICAL LIVE-SCENE RULES (NO STORYTELLING / NO NARRATION!):
-1. 100% PRESENT-TENSE ON-THE-SPOT ACTION:
-   - FORBIDDEN: NEVER have characters narrate past events to a friend like "Bhai kal cafe mein gaya tha...", "Table par sannata chha gaya...", or "Aunty boli ki...".
-   - REQUIRED: Put the characters DIRECTLY inside the actual location of the topic right now! If the topic is about a cafe date where GF2 and her mom arrive, start INSIDE the cafe with "hero" and "gf" talking face-to-face, then "mom" enters the cafe and speaks her own dialogues directly!
-2. EVERY CHARACTER SPEAKS THEIR OWN LINES:
-   - Never make Hero quote what Aunty/Boss/GF said. Set "char" to "mom" / "villain" / "gf" / "sister" / "bhabhi" / "bro" so that character speaks directly on screen!
-3. CRISP, PUNCHY SPOKEN LINES (6 TO 10 WORDS MAX PER LINE):
-   - Keep every line short, snappy, and conversational so back-and-forth reactions feel fast and natural like real YouTube acting—never long paragraphs!
-4. STRICT CHARACTER ENTRY ("cast"):
-   - Only include characters who are physically standing in that exact moment. When a new person arrives (e.g. Mom, Boss, 2nd GF), add them to "cast" (max 3 on screen at once) right when they enter!
-5. PER-CHARACTER INDIVIDUAL REACTIONS ("reactions"):
-   - Assign realistic emotions ("normal", "shocked", "smug", "angry", "crying", "sweat") to EVERY character in "cast".
-6. ROLE IDS:
-   - Male: "hero", "bro", "villain" (Boss/Dad/Teacher/Uncle), "npc".
-   - Female: "gf", "sister", "bhabhi", "mom" (Aunty/Mummy).
-7. DUAL TEXT OUTPUT FOR PERFECT SUBTITLES + NATIVE HINDI VOICE:
-   - "text": Punchy Roman Hinglish (6-10 words) for on-screen subtitles.
-   - "ttsText": Exact same dialogue written in natural Hindi Devanagari script (with commas/exclamation marks for acting pauses) so the Hindi voice actor pronounces every word like a real Indian!
-8. STORY-MATCHED LOCATION ("location"): Choose from "room", "cafe", "college", "office", "park", "street", "hospital", "gym".
+VIRAL RETENTION & STORY LOGIC RULES:
+1. LOGICAL STORY ARC & CLEAR SETUP: Build a proper, hilarious, easy-to-follow story with a strong hook at the start, natural build-up in the middle, and an unforgettable twist/punchline at the end — every line must make complete sense!
+2. NATURAL DESI SLANG & NAUGHTY BANTER: Write how real Indian guys and couples actually talk in private — use spicy teasing, naughty double-meanings, and raw Desi slang ("saale", "kamine", "harami", "tharki", "chomu", "abey bsdk") naturally where anger or roasting happens.
+3. STRICT CHARACTER ENTRY ("cast"): Do NOT put a character in "cast" before they physically arrive in the scene! Only add "villain" / "gf" / "sister" / "bhabhi" / "mom" to "cast" in the exact scene where they enter and speak!
+4. PER-CHARACTER INDIVIDUAL REACTIONS ("reactions"): Assign a separate, realistic emotion to EVERY character present in "cast" based on the scene context ("normal", "shocked", "smug", "angry", "crying", "sweat").
+   - Example 1 (Boss catches employees gossiping): {"villain": "angry", "hero": "sweat", "bro": "shocked"}
+   - Example 2 (GF/Mom catches BF): {"mom": "angry", "gf": "shocked", "hero": "sweat"}
+5. ROLE IDS:
+   - Male roles: "hero", "bro", "villain" (Boss/Sir/Teacher/Dad), "npc".
+   - Female roles: "gf", "sister", "bhabhi", "mom" (Aunty/Mummy).
+6. STORY-MATCHED LOCATIONS ("location"): Choose from: "room", "cafe", "college", "office", "park", "street", "hospital", "gym".
+7. DIRECT SPOKEN DIALOGUE ONLY: 100% ROMAN ENGLISH LETTERS ONLY (never Hindi Devanagari in "text").
+8. EXACT LENGTH: Return EXACTLY ${targetLines} dialogue objects inside "scenes" (10-14 words per line).
 9. LIGHTING: "pastel", "night", or "dramatic".
-10. PUNCH TEXT ("punch"): 1-to-3 word bold label on dramatic/funny beats (or "").
+10. PUNCH TEXT ("punch"): Short 1-to-3 word bold label for key moments (or "" for normal lines).
 
 Return ONLY a JSON object:
 {
-  "bible": { "primaryLocation": "cafe", "characters": ["hero", "gf", "mom"], "summary": "Live on-the-spot scene summary" },
+  "bible": { "primaryLocation": "office", "characters": ["hero", "bro", "villain"], "summary": "1-sentence plot" },
   "scenes": [
-    {"char":"gf","cast":["hero","gf"],"reactions":{"hero":"smug","gf":"smug"},"location":"cafe","lighting":"pastel","punch":"Coffee Date","text":"Baby aaj tum bahut handsome lag rahe ho!","ttsText":"बेबी, आज तुम बहुत हैंडसम लग रहे हो!"}
+    {"char":"villain","cast":["hero","bro","villain"],"reactions":{"hero":"sweat","bro":"shocked","villain":"angry"},"location":"office","lighting":"dramatic","punch":"Boss Entry","text":"10-14 words punchy raw Roman Hinglish"}
   ]
 }`;
 
-  const result = await callGeminiAgent(key, models, prompt, 0.90, true);
+  const result = await callGeminiAgent(key, models, prompt, 0.88, true);
   setCrewState("writer", "done");
   return Array.isArray(result) ? result : (result.scenes || []);
 }
@@ -707,7 +701,7 @@ function getCharacterPalette(char, loc = 'room') {
     hero:    { shirt: '#e2e8f0', collar: '#cbd5e1', hair: '#1e293b', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#334155', tie: null, coat: false, vest: false },
     bro:     { shirt: '#fed7aa', collar: '#fdba74', hair: '#1e293b', skin: '#f9dcc4', skinShadow: '#ecc0a0', pants: '#1e3a8a', tie: null, coat: false, vest: false },
     villain: { shirt: '#334155', collar: '#1e293b', hair: '#0f172a', skin: '#f1d5c5', skinShadow: '#dfb9a4', pants: '#0f172a', tie: null, coat: false, vest: false },
-    mom:     { shirt: '#fbcfe8', collar: '#f472b6', hair: '#291d18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#831843', tie: null, coat: false, vest: false },
+    mom:     { shirt: '#9d174d', collar: '#f59e0b', hair: '#1f1612', skin: '#f8d8c6', skinShadow: '#eabca4', pants: '#500724', tie: null, coat: false, vest: false },
     bhabhi:  { shirt: '#ddd6fe', collar: '#a78bfa', hair: '#1e1b18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#4c1d95', tie: null, coat: false, vest: false },
     gf:      { shirt: '#fecdd3', collar: '#fb7185', hair: '#3b2316', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#881337', tie: null, coat: false, vest: false },
     sister:  { shirt: '#bae6fd', collar: '#38bdf8', hair: '#291d18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#0369a1', tie: null, coat: false, vest: false },
@@ -1157,8 +1151,8 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.stroke();
 
     if (char === 'mom' || char === 'bhabhi') {
-      ctx.fillStyle = '#e11d48';
-      ctx.beginPath(); ctx.arc(0, -22, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.arc(0, -22, 4.6, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.fillStyle = '#f43f5e';
       ctx.beginPath(); ctx.roundRect(26, -46, 16, 6, 3); ctx.fill();
