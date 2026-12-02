@@ -1,4 +1,4 @@
-const APP_VERSION = 'v54.1';
+const APP_VERSION = 'v55.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -510,7 +510,7 @@ Return ONLY a JSON object:
     const lastContext = s1.slice(-3).map(s => `${s.char}: ${s.text}`).join(" | ");
 
     setStatus(`✍️ [1/4 Intelligent Writer] Writing Part B (Acts 4-5 Climax: ${half2} lines)...`);
-    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `\nContinue directly from midpoint: "${lastContext}". Write Acts 4 to 5 (reveal + explosive climax)!`;
+    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `\nCRITICAL CONTINUATION RULE: Do NOT restart or summarize the story from the beginning! Continue IMMEDIATELY from the very next second after: "${lastContext}" using direct spoken dialogue only (NO third-person narration). Write Acts 4 & 5 (final reveal + explosive climax)!`;
     const r2 = await callGeminiAgent(key, models, p2, 0.88, true);
     const s2 = Array.isArray(r2) ? r2 : (r2.scenes || []);
     setCrewState("writer", "done");
@@ -756,35 +756,115 @@ function getCharacterPalette(char, loc = 'room') {
     pal.pants = '#0f172a';
     if (!isFemaleChar(char)) pal.tie = char === 'hero' ? '#2563eb' : (char === 'villain' ? '#f59e0b' : '#dc2626');
   } else if (loc === "club") {
+    // Dark neon nightclub walls
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
-    wall.addColorStop(0, "#090514");
-    wall.addColorStop(1, "#1e1b4b");
+    wall.addColorStop(0, "#070312");
+    wall.addColorStop(1, "#1e1035");
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
-    const pulse = (Math.sin(frameTick * 0.15) + 1) * 0.5;
-    ctx.fillStyle = `rgba(236, 72, 153, ${0.16 + pulse * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(W * 0.2, 0); ctx.lineTo(W * 0.55, floorY); ctx.lineTo(W * 0.05, floorY); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = `rgba(56, 189, 248, ${0.16 + (1 - pulse) * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(W * 0.8, 0); ctx.lineTo(W * 0.95, floorY); ctx.lineTo(W * 0.45, floorY); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 95, floorY - 460, 190, 68, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#f472b6"; ctx.font = "900 20px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("VIP NIGHT CLUB", W * 0.5, floorY - 418);
+
+    // Rotating Disco Mirror Ball at top center
+    const bx = W * 0.5, by = 78;
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, by - 26); ctx.stroke();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath(); ctx.arc(bx, by, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.5;
+    for (let r = -18; r <= 18; r += 9) {
+      ctx.beginPath(); ctx.moveTo(bx - 24, by + r); ctx.lineTo(bx + 24, by + r); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx + r, by - 24); ctx.lineTo(bx + r, by + 24); ctx.stroke();
+    }
+
+    // Animated Laser Spotlights
+    const pulse = (Math.sin(frameTick * 0.14) + 1) * 0.5;
+    ctx.fillStyle = `rgba(236, 72, 153, ${0.18 + pulse * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.05, floorY); ctx.lineTo(W * 0.42, floorY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(34, 211, 238, ${0.18 + (1 - pulse) * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.58, floorY); ctx.lineTo(W * 0.95, floorY); ctx.closePath(); ctx.fill();
+
+    // Neon VIP CLUB Sign
+    ctx.fillStyle = "#090d16"; ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 105, floorY - 455, 210, 56, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f472b6"; ctx.font = "900 22px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("VIP NIGHT CLUB", W * 0.5, floorY - 419);
+
+    // DJ Console & Turntables in center background
+    const djX = W * 0.5 - 110, djY = floorY - 115;
+    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(djX, djY, 220, 115, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ec4899";
+    ctx.font = "900 15px system-ui, sans-serif";
+    ctx.fillText("DJ LIVE", W * 0.5, djY + 64);
+    // Turntable discs
+    [djX + 46, djX + 174].forEach(tx => {
+      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tx, djY - 6, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath(); ctx.arc(tx, djY - 6, 5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Bar Counter & Drink Glasses on Right
+    ctx.fillStyle = "#3b0764"; ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(W * 0.78, floorY - 95, 130, 95, 6); ctx.fill(); ctx.stroke();
+    [W * 0.81, W * 0.86].forEach(gx => {
+      ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+      ctx.beginPath(); ctx.moveTo(gx - 7, floorY - 115); ctx.lineTo(gx + 7, floorY - 115); ctx.lineTo(gx + 4, floorY - 95); ctx.lineTo(gx - 4, floorY - 95); ctx.closePath(); ctx.fill();
+    });
+
+    // Glowing Neon Dance Floor
     ctx.fillStyle = "#090d16";
     ctx.fillRect(-W, floorY, W * 3, H * 2);
+    const tileColors = ["rgba(236,72,153,0.28)", "rgba(56,189,248,0.28)", "rgba(168,85,247,0.28)"];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = tileColors[(i + Math.floor(frameTick / 12)) % tileColors.length];
+      ctx.fillRect(i * (W / 6) + 6, floorY + 12, (W / 6) - 12, 34);
+    }
 
   } else if (loc === "hotel") {
+    // Cozy luxury hotel suite walls
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
-    wall.addColorStop(0, "#1e1b2e");
-    wall.addColorStop(1, "#312e59");
+    wall.addColorStop(0, "#1c192b");
+    wall.addColorStop(1, "#2e2647");
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
-    ctx.fillStyle = "#4c1d95"; ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 140, floorY - 145, 280, 145, 12); ctx.fill(); ctx.stroke();
+
+    // Hotel Window with Curtains & Night City Moon
+    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#d97706"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.14, floorY - 430, 150, 170, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath(); ctx.arc(W * 0.14 + 110, floorY - 385, 16, 0, Math.PI * 2); ctx.fill();
+    // Drapes
+    ctx.fillStyle = "#7f1d1d";
+    ctx.fillRect(W * 0.14 - 12, floorY - 436, 26, 182);
+    ctx.fillRect(W * 0.14 + 136, floorY - 436, 26, 182);
+
+    // King-Size Hotel Bed with Headboard, Pillows & Blanket
+    const bedX = W * 0.5 - 155, bedY = floorY - 140;
+    ctx.fillStyle = "#451a03"; ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(bedX, bedY - 45, 310, 65, 10); ctx.fill(); ctx.stroke(); // Headboard
     ctx.fillStyle = "#f8fafc";
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 115, floorY - 125, 95, 36, 10); ctx.fill();
-    ctx.beginPath(); ctx.roundRect(W * 0.5 + 20, floorY - 125, 95, 36, 10); ctx.fill();
-    ctx.fillStyle = "#1e1b4b";
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY, 290, 140, 8); ctx.fill(); ctx.stroke(); // Mattress
+    // Two fluffy pillows
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath(); ctx.roundRect(bedX + 28, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bedX + 177, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
+    // Luxury Maroon Duvet Blanket
+    ctx.fillStyle = "#881337";
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY + 42, 290, 98, 6); ctx.fill();
+
+    // Bedside Nightstand + Warm Glowing Lamp + Glasses
+    const standX = bedX + 325, standY = floorY - 82;
+    ctx.fillStyle = "#451a03"; ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(standX, standY, 64, 82, 6); ctx.fill(); ctx.stroke();
+    // Warm Lamp Glow
+    ctx.fillStyle = "rgba(253, 224, 71, 0.22)";
+    ctx.beginPath(); ctx.arc(standX + 32, standY - 36, 44, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath(); ctx.moveTo(standX + 16, standY - 22); ctx.lineTo(standX + 48, standY - 22); ctx.lineTo(standX + 40, standY - 48); ctx.lineTo(standX + 24, standY - 48); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#78350f"; ctx.fillRect(standX + 29, standY - 22, 6, 22);
+
+    // Carpeted Hotel Floor
+    ctx.fillStyle = "#1e1b38";
     ctx.fillRect(-W, floorY, W * 3, H * 2);
 
   } else if (loc === 'gym') {
@@ -1479,7 +1559,8 @@ function getCharEmotionForScene(scene, role, isSpeaker) {
 }
 
 function renderLoop() {
-  frameTick++; blinkTimer++;
+  frameTick++;
+  try { blinkTimer++;
   const W = canvas.width, H = canvas.height, groundY = Math.round(H * 0.78);
   const elapsed = (performance.now() - sceneStartTime) / 1000;
 
@@ -1532,6 +1613,7 @@ function renderLoop() {
 
     drawPastelEnvironment(loc, lighting);
 
+    if (castList.length > 4) castList = [speaker, ...castList.filter(r => r !== speaker).slice(0, 3)];
     const isFour = castList.length >= 4;
     const slots = isFour ? [W * 0.14, W * 0.38, W * 0.62, W * 0.86] : [W * 0.19, W * 0.50, W * 0.81];
     const slotScale = isFour ? 0.80 : 0.90;
@@ -1612,6 +1694,7 @@ function renderLoop() {
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
+  } catch (err) { console.warn('Frame render recovered:', err); }
   requestAnimationFrame(renderLoop);
 }
 renderLoop();
@@ -2017,33 +2100,35 @@ function triggerAutoDownload(blob, filename) {
 async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true, autoSave = false) {
   const litScenes = runContinuityAndCostumeSupervisor(scenes, topicInput.value.trim());
   const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : "";
-  const BATCH_SIZE = 8;
+  const BATCH_SIZE = 10;
 
+  // Pre-fetch ALL audio batches BEFORE starting recorder so there is ZERO silent gap mid-video!
   setCrewState("sound", "active");
+  const allAudio = [];
+  for (let start = 0; start < litScenes.length; start += BATCH_SIZE) {
+    const batch = litScenes.slice(start, start + BATCH_SIZE);
+    const batchLabel = `${partLabel} [Voice ${start + 1}-${start + batch.length}/${litScenes.length}]`;
+    const batchAudio = await runSoundArtistAgent(batch, batchLabel);
+    allAudio.push(...batchAudio);
+  }
+  setCrewState("sound", "done");
+
   setCrewState("editor", "active");
   let recorderSession = recordVideo ? await createBulletproofRecorder() : null;
   startAdaptiveBGM();
 
-  for (let start = 0; start < litScenes.length; start += BATCH_SIZE) {
-    const batch = litScenes.slice(start, start + BATCH_SIZE);
-    const batchLabel = `${partLabel} [Scenes ${start + 1}-${start + batch.length}/${litScenes.length}]`;
-    const batchAudio = await runSoundArtistAgent(batch, batchLabel);
-
-    for (let j = 0; j < batch.length; j++) {
-      const idx = start + j;
-      const sc = batch[j];
-      const buf = customMicBuffers[idx] || batchAudio[j];
-      currentScene = sc;
-      sceneStartTime = performance.now();
-      playSFX(sc.sfx);
-      if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
-      setStatus(`✂️ [Editor] Shooting ${idx + 1}/${litScenes.length} [${sc.sceneType === "flashback" ? "⏪ FLASHBACK" : sc.location.toUpperCase()}] ${partLabel}...`);
-      await playAudioOnce(buf, sc.char, sc.emotion);
-    }
+  for (let i = 0; i < litScenes.length; i++) {
+    const sc = litScenes[i];
+    const buf = customMicBuffers[i] || allAudio[i];
+    currentScene = sc;
+    sceneStartTime = performance.now();
+    playSFX(sc.sfx);
+    if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
+    setStatus(`✂️ [Editor] Shooting ${i + 1}/${litScenes.length} [${sc.sceneType === "flashback" ? "⏪ FLASHBACK" : sc.location.toUpperCase()}] ${partLabel}...`);
+    await playAudioOnce(buf, sc.char, sc.emotion);
   }
 
   stopAdaptiveBGM();
-  setCrewState("sound", "done");
 
   if (recorderSession) {
     setStatus(`📦 [Editor] Finalizing Continuous Video ${partLabel}...`);
