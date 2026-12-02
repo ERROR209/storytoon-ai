@@ -1,4 +1,4 @@
-const APP_VERSION = 'v54.0';
+const APP_VERSION = 'v54.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -171,10 +171,10 @@ function parseCustomUserScript(rawText) {
 
 function parseEpisodeConfig() {
   const val = episodeModeSelect.value;
-  if (val === "single_300") return { totalParts: 1, targetLines: 54, isLongMovie: true, label: "5-Min Continuous Movie" };
-  if (val === "single_150") return { totalParts: 1, targetLines: 28, isLongMovie: true, label: "2.5-Min Continuous Drama" };
-  if (val === "1_60") return { totalParts: 1, targetLines: 16, isLongMovie: false, label: "1 Minute (~60s)" };
-  if (val === "1_45") return { totalParts: 1, targetLines: 12, isLongMovie: false, label: "Single Short (~45s)" };
+  if (val === 'single_300') return { totalParts: 1, targetLines: 54, isLongMovie: true, label: '5-Min Continuous Movie' };
+  if (val === 'single_150') return { totalParts: 1, targetLines: 28, isLongMovie: true, label: '2.5-Min Continuous Drama' };
+  if (val === '1_60') return { totalParts: 1, targetLines: 16, isLongMovie: false, label: '1 Minute (~60s)' };
+  if (val === '1_45') return { totalParts: 1, targetLines: 12, isLongMovie: false, label: 'Single Short (~45s)' };
   const parts = parseInt(val, 10) || 1;
   return { totalParts: parts, targetLines: 14, isLongMovie: false, label: `${parts}-Part Episode` };
 }
@@ -500,20 +500,17 @@ Return ONLY a JSON object:
   ]
 }`;
 
-  // For 5-min movies (54 lines), generate in 2 seamless halves (27 + 27) so output never truncates
   if (targetLines >= 48) {
     const half1 = Math.floor(targetLines / 2);
     const half2 = targetLines - half1;
     setStatus(`✍️ [1/4 Intelligent Writer] Writing Part A (Acts 1-3: ${half1} lines)...`);
-    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "
-Write Acts 1 to 3 ONLY and stop right at the biggest midpoint twist!";
+    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "\nWrite Acts 1 to 3 ONLY and stop right at the biggest midpoint twist!";
     const r1 = await callGeminiAgent(key, models, p1, 0.88, true);
     const s1 = Array.isArray(r1) ? r1 : (r1.scenes || []);
     const lastContext = s1.slice(-3).map(s => `${s.char}: ${s.text}`).join(" | ");
 
     setStatus(`✍️ [1/4 Intelligent Writer] Writing Part B (Acts 4-5 Climax: ${half2} lines)...`);
-    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `
-Continue directly from midpoint: "${lastContext}". Write Acts 4 to 5 (reveal + explosive climax)!`;
+    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `\nContinue directly from midpoint: "${lastContext}". Write Acts 4 to 5 (reveal + explosive climax)!`;
     const r2 = await callGeminiAgent(key, models, p2, 0.88, true);
     const s2 = Array.isArray(r2) ? r2 : (r2.scenes || []);
     setCrewState("writer", "done");
