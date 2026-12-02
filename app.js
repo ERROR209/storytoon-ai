@@ -1,4 +1,4 @@
-const APP_VERSION = 'v55.0';
+const APP_VERSION = 'v56.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -320,6 +320,7 @@ function createSilentBuffer(seconds = 2.4) {
 
 function startAdaptiveBGM() {
   stopAdaptiveBGM();
+  if (bgmGain && audioCtx) { try { bgmGain.gain.setValueAtTime(0.07, audioCtx.currentTime); } catch {} }
   const brightNotes = [261.63, 329.63, 392.00, 493.88, 220.00, 261.63, 329.63, 392.00];
   const suspenseNotes = [220.00, 246.94, 261.63, 246.94, 196.00, 220.00, 246.94, 164.81];
   let step = 0;
@@ -487,7 +488,7 @@ INTELLIGENT SCENE & CAST UNDERSTANDING RULES:
    - "climax_closeup": Use for shocking reveals ("Hello Jiju!", caught red-handed, betrayal twist) to trigger a dramatic close-up reaction shot.
 3. STRICT CHARACTER ENTRY ("cast"): Up to 4 characters on screen (e.g. ["hero", "gf", "bhabhi", "sister"]). Only add a character to "cast" when they are physically in that scene!
 4. PER-CHARACTER REACTIONS ("reactions"): Assign individual emotion ("normal", "shocked", "smug", "angry", "crying", "sweat") to EVERY character in "cast".
-5. DIALOGUE QUALITY: 100% ROMAN ENGLISH LETTERS ONLY (never Hindi Devanagari in "text"). 10-14 natural spoken words per line.
+5. STRICT DIRECT DIALOGUE ONLY (ZERO NARRATION!): Every single line MUST be direct spoken words from the character to another character on screen (e.g. "Arey yaar yeh kaun hai?!"). NEVER write 3rd-person narration or storytelling (FORBIDDEN: "Bhai log socha tha...", "Tabhi achanak entry hoti hai...", "Meri gf boli..."). 100% ROMAN ENGLISH LETTERS ONLY, 10-14 natural spoken words per line.
 6. LOCATIONS: "room", "cafe", "college", "office", "park", "street", "hospital", "gym", "club", "hotel".
 7. LIGHTING: "pastel", "night", or "dramatic".
 8. PUNCH ("punch"): 1-to-3 word bold label on key beats (or "").
@@ -539,7 +540,7 @@ async function runDirectorDOPAgent(key, models, draftScript) {
 Script to direct:
 ${JSON.stringify(draftScript)}
 
-Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (preserve "reactions" and "ttsText"). JSON array ONLY.`;
+Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (strictly preserve "sceneType", "location", "reactions", and "ttsText"). JSON array ONLY.`;
 
   const directed = await callGeminiAgent(key, models, prompt, 0.35, false);
   setCrewState('director', 'done');
@@ -548,7 +549,9 @@ Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (preser
 
 function inferTopicLocation(topicText) {
   const t = (topicText || '').toLowerCase();
-  if (/cafe|coffee|restaurant|date|dinner|lunch|chai|hotel|bill|waiter/.test(t)) return 'cafe';
+  if (/club|nightclub|disco|dj|bar|tequila/.test(t)) return 'club';
+  if (/hotel|suite|resort|oyo|bedroom/.test(t)) return 'hotel';
+  if (/cafe|coffee|restaurant|date|dinner|lunch|chai|bill|waiter/.test(t)) return 'cafe';
   if (/college|school|class|exam|teacher|sir|madam|padhai|lecture|campus/.test(t)) return 'college';
   if (/office|boss|interview|salary|job|company|meeting|corporate/.test(t)) return 'office';
   if (/gym|workout|body|muscle|trainer|protein|diet|exercise|dumbbell/.test(t)) return 'gym';
@@ -755,118 +758,6 @@ function getCharacterPalette(char, loc = 'room') {
     pal.collar = '#cbd5e1';
     pal.pants = '#0f172a';
     if (!isFemaleChar(char)) pal.tie = char === 'hero' ? '#2563eb' : (char === 'villain' ? '#f59e0b' : '#dc2626');
-  } else if (loc === "club") {
-    // Dark neon nightclub walls
-    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
-    wall.addColorStop(0, "#070312");
-    wall.addColorStop(1, "#1e1035");
-    ctx.fillStyle = wall;
-    ctx.fillRect(-W, -H, W * 3, floorY + H);
-
-    // Rotating Disco Mirror Ball at top center
-    const bx = W * 0.5, by = 78;
-    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, by - 26); ctx.stroke();
-    ctx.fillStyle = "#e2e8f0";
-    ctx.beginPath(); ctx.arc(bx, by, 26, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.5;
-    for (let r = -18; r <= 18; r += 9) {
-      ctx.beginPath(); ctx.moveTo(bx - 24, by + r); ctx.lineTo(bx + 24, by + r); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx + r, by - 24); ctx.lineTo(bx + r, by + 24); ctx.stroke();
-    }
-
-    // Animated Laser Spotlights
-    const pulse = (Math.sin(frameTick * 0.14) + 1) * 0.5;
-    ctx.fillStyle = `rgba(236, 72, 153, ${0.18 + pulse * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.05, floorY); ctx.lineTo(W * 0.42, floorY); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = `rgba(34, 211, 238, ${0.18 + (1 - pulse) * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.58, floorY); ctx.lineTo(W * 0.95, floorY); ctx.closePath(); ctx.fill();
-
-    // Neon VIP CLUB Sign
-    ctx.fillStyle = "#090d16"; ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 105, floorY - 455, 210, 56, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#f472b6"; ctx.font = "900 22px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("VIP NIGHT CLUB", W * 0.5, floorY - 419);
-
-    // DJ Console & Turntables in center background
-    const djX = W * 0.5 - 110, djY = floorY - 115;
-    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(djX, djY, 220, 115, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ec4899";
-    ctx.font = "900 15px system-ui, sans-serif";
-    ctx.fillText("DJ LIVE", W * 0.5, djY + 64);
-    // Turntable discs
-    [djX + 46, djX + 174].forEach(tx => {
-      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(tx, djY - 6, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#f43f5e";
-      ctx.beginPath(); ctx.arc(tx, djY - 6, 5, 0, Math.PI * 2); ctx.fill();
-    });
-
-    // Bar Counter & Drink Glasses on Right
-    ctx.fillStyle = "#3b0764"; ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(W * 0.78, floorY - 95, 130, 95, 6); ctx.fill(); ctx.stroke();
-    [W * 0.81, W * 0.86].forEach(gx => {
-      ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
-      ctx.beginPath(); ctx.moveTo(gx - 7, floorY - 115); ctx.lineTo(gx + 7, floorY - 115); ctx.lineTo(gx + 4, floorY - 95); ctx.lineTo(gx - 4, floorY - 95); ctx.closePath(); ctx.fill();
-    });
-
-    // Glowing Neon Dance Floor
-    ctx.fillStyle = "#090d16";
-    ctx.fillRect(-W, floorY, W * 3, H * 2);
-    const tileColors = ["rgba(236,72,153,0.28)", "rgba(56,189,248,0.28)", "rgba(168,85,247,0.28)"];
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = tileColors[(i + Math.floor(frameTick / 12)) % tileColors.length];
-      ctx.fillRect(i * (W / 6) + 6, floorY + 12, (W / 6) - 12, 34);
-    }
-
-  } else if (loc === "hotel") {
-    // Cozy luxury hotel suite walls
-    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
-    wall.addColorStop(0, "#1c192b");
-    wall.addColorStop(1, "#2e2647");
-    ctx.fillStyle = wall;
-    ctx.fillRect(-W, -H, W * 3, floorY + H);
-
-    // Hotel Window with Curtains & Night City Moon
-    ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#d97706"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.14, floorY - 430, 150, 170, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fef08a";
-    ctx.beginPath(); ctx.arc(W * 0.14 + 110, floorY - 385, 16, 0, Math.PI * 2); ctx.fill();
-    // Drapes
-    ctx.fillStyle = "#7f1d1d";
-    ctx.fillRect(W * 0.14 - 12, floorY - 436, 26, 182);
-    ctx.fillRect(W * 0.14 + 136, floorY - 436, 26, 182);
-
-    // King-Size Hotel Bed with Headboard, Pillows & Blanket
-    const bedX = W * 0.5 - 155, bedY = floorY - 140;
-    ctx.fillStyle = "#451a03"; ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(bedX, bedY - 45, 310, 65, 10); ctx.fill(); ctx.stroke(); // Headboard
-    ctx.fillStyle = "#f8fafc";
-    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY, 290, 140, 8); ctx.fill(); ctx.stroke(); // Mattress
-    // Two fluffy pillows
-    ctx.fillStyle = "#e2e8f0";
-    ctx.beginPath(); ctx.roundRect(bedX + 28, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(bedX + 177, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
-    // Luxury Maroon Duvet Blanket
-    ctx.fillStyle = "#881337";
-    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY + 42, 290, 98, 6); ctx.fill();
-
-    // Bedside Nightstand + Warm Glowing Lamp + Glasses
-    const standX = bedX + 325, standY = floorY - 82;
-    ctx.fillStyle = "#451a03"; ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(standX, standY, 64, 82, 6); ctx.fill(); ctx.stroke();
-    // Warm Lamp Glow
-    ctx.fillStyle = "rgba(253, 224, 71, 0.22)";
-    ctx.beginPath(); ctx.arc(standX + 32, standY - 36, 44, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#fbbf24";
-    ctx.beginPath(); ctx.moveTo(standX + 16, standY - 22); ctx.lineTo(standX + 48, standY - 22); ctx.lineTo(standX + 40, standY - 48); ctx.lineTo(standX + 24, standY - 48); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#78350f"; ctx.fillRect(standX + 29, standY - 22, 6, 22);
-
-    // Carpeted Hotel Floor
-    ctx.fillStyle = "#1e1b38";
-    ctx.fillRect(-W, floorY, W * 3, H * 2);
-
   } else if (loc === 'gym') {
     pal.vest = true;
     pal.shirt = char === 'hero' ? '#38bdf8' : (char === 'bro' ? '#fb923c' : '#f472b6');
@@ -983,6 +874,109 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.stroke();
 
     ctx.fillStyle = isNight ? '#1e293b' : '#bbf7d0';
+    ctx.fillRect(-W, floorY, W * 3, H * 2);
+
+  } else if (loc === 'club') {
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, '#070312');
+    wall.addColorStop(1, '#1e1035');
+    ctx.fillStyle = wall;
+    ctx.fillRect(-W, -H, W * 3, floorY + H);
+
+    // Disco Mirror Ball
+    const bx = W * 0.5, by = 78;
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, by - 26); ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(bx, by, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+    for (let r = -18; r <= 18; r += 9) {
+      ctx.beginPath(); ctx.moveTo(bx - 24, by + r); ctx.lineTo(bx + 24, by + r); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx + r, by - 24); ctx.lineTo(bx + r, by + 24); ctx.stroke();
+    }
+
+    // Animated Laser Beams
+    const pulse = (Math.sin(frameTick * 0.14) + 1) * 0.5;
+    ctx.fillStyle = `rgba(236, 72, 153, ${0.18 + pulse * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.05, floorY); ctx.lineTo(W * 0.42, floorY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(34, 211, 238, ${0.18 + (1 - pulse) * 0.14})`;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.58, floorY); ctx.lineTo(W * 0.95, floorY); ctx.closePath(); ctx.fill();
+
+    // Neon VIP CLUB Sign
+    ctx.fillStyle = '#090d16'; ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 105, floorY - 455, 210, 56, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f472b6'; ctx.font = '900 22px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('VIP NIGHT CLUB', W * 0.5, floorY - 419);
+
+    // DJ Console & Turntables
+    const djX = W * 0.5 - 110, djY = floorY - 115;
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(djX, djY, 220, 115, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ec4899'; ctx.font = '900 15px system-ui, sans-serif';
+    ctx.fillText('DJ LIVE', W * 0.5, djY + 64);
+    [djX + 46, djX + 174].forEach(tx => {
+      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tx, djY - 6, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath(); ctx.arc(tx, djY - 6, 5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Bar Counter & Drinks
+    ctx.fillStyle = '#3b0764'; ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(W * 0.78, floorY - 95, 130, 95, 6); ctx.fill(); ctx.stroke();
+    [W * 0.81, W * 0.86].forEach(gx => {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.beginPath(); ctx.moveTo(gx - 7, floorY - 115); ctx.lineTo(gx + 7, floorY - 115); ctx.lineTo(gx + 4, floorY - 95); ctx.lineTo(gx - 4, floorY - 95); ctx.closePath(); ctx.fill();
+    });
+
+    // Neon Dance Floor
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(-W, floorY, W * 3, H * 2);
+    const tileColors = ['rgba(236,72,153,0.28)', 'rgba(56,189,248,0.28)', 'rgba(168,85,247,0.28)'];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = tileColors[(i + Math.floor(frameTick / 12)) % tileColors.length];
+      ctx.fillRect(i * (W / 6) + 6, floorY + 12, (W / 6) - 12, 34);
+    }
+
+  } else if (loc === 'hotel') {
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, '#1c192b');
+    wall.addColorStop(1, '#2e2647');
+    ctx.fillStyle = wall;
+    ctx.fillRect(-W, -H, W * 3, floorY + H);
+
+    // Window & Curtains
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.14, floorY - 430, 150, 170, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(W * 0.14 + 110, floorY - 385, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(W * 0.14 - 12, floorY - 436, 26, 182);
+    ctx.fillRect(W * 0.14 + 136, floorY - 436, 26, 182);
+
+    // King-Size Hotel Bed
+    const bedX = W * 0.5 - 155, bedY = floorY - 140;
+    ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(bedX, bedY - 45, 310, 65, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY, 290, 140, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.roundRect(bedX + 28, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bedX + 177, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#881337';
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY + 42, 290, 98, 6); ctx.fill();
+
+    // Bedside Table & Warm Lamp
+    const standX = bedX + 325, standY = floorY - 82;
+    ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(standX, standY, 64, 82, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+    ctx.beginPath(); ctx.arc(standX + 32, standY - 36, 44, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.moveTo(standX + 16, standY - 22); ctx.lineTo(standX + 48, standY - 22); ctx.lineTo(standX + 40, standY - 48); ctx.lineTo(standX + 24, standY - 48); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#78350f'; ctx.fillRect(standX + 29, standY - 22, 6, 22);
+
+    ctx.fillStyle = '#1e1b38';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
 
   } else if (loc === 'gym') {
@@ -1594,6 +1588,7 @@ function renderLoop() {
   const isDarkBg = lighting === 'night' || lighting === 'dramatic' || loc === 'gym' || loc === 'club' || loc === 'hotel';
 
   ctx.save();
+  try {
   const speakerEm = getCharEmotionForScene(currentScene, speaker, true);
   if (speakerEm === 'angry' && elapsed < 0.45) {
     const shake = (1 - elapsed / 0.45) * 5;
@@ -1669,7 +1664,7 @@ function renderLoop() {
       drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, rightX, groundY, baseScale, true, -1, activeProp, loc);
     }
   }
-  ctx.restore();
+  } finally { ctx.restore(); }
 
   const cleanSub = (currentScene.text || '').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
   if (currentScene.sceneType === "flashback") {

@@ -43,7 +43,10 @@ module.exports = async (req, res) => {
           .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
           .map(m => m.name.replace('models/', ''))
           .filter(n => !n.includes('tts') && !n.includes('image') && !n.includes('audio') && !n.includes('embedding') && !n.includes('1.5') && !n.includes('2.0'))
-          .sort((a, b) => (b.includes('flash') ? 10 : 0) - (a.includes('flash') ? 10 : 0));
+          .sort((a, b) => {
+            const score = (n) => (n === 'gemini-2.5-flash' ? 30 : (n.includes('2.5-flash') && !n.includes('lite') ? 20 : (n.includes('flash') ? 10 : 0)));
+            return score(b) - score(a);
+          });
 
         for (const model of models) {
           const genRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
@@ -51,7 +54,7 @@ module.exports = async (req, res) => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: temp }
+              generationConfig: { responseMimeType: 'application/json', temperature: temp, maxOutputTokens: 8192 }
             })
           });
           const genData = await genRes.json();
