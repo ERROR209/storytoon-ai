@@ -2039,23 +2039,23 @@ function playAudioOnce(audioBuffer) {
 async function createBulletproofRecorder() {
   const startTime = performance.now();
 
-  // PATH A: Real Hardware H.264 MP4 Encoder (100% Smooth on Android Gallery, MIUI Player & WhatsApp!)
-  if (typeof VideoEncoder !== 'undefined' && typeof Mp4Muxer !== 'undefined' && destNode) {
+  // PATH A: Pure Hardware H.264 MP4 Encoder (Bypasses buggy MediaStreamTrackProcessor on Android!)
+  if (typeof VideoEncoder !== 'undefined' && typeof Mp4Muxer !== 'undefined' && audioCtx) {
     try {
       const W = canvas.width % 2 === 0 ? canvas.width : canvas.width - 1;
       const H = canvas.height % 2 === 0 ? canvas.height : canvas.height - 1;
-      const audioTrack = destNode.stream.getAudioTracks()[0];
-      const hasAudioEncoder = typeof AudioEncoder !== 'undefined' && audioTrack && typeof MediaStreamTrackProcessor !== 'undefined';
+      const sr = audioCtx.sampleRate || 48000;
+      const hasAudioEnc = typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined';
 
-      const muxerOptions = {
+      const muxerOpts = {
         target: new Mp4Muxer.ArrayBufferTarget(),
         video: { codec: 'avc', width: W, height: H },
         fastStart: 'in-memory'
       };
-      if (hasAudioEncoder) {
-        muxerOptions.audio = { codec: 'aac', numberOfChannels: 1, sampleRate: audioCtx.sampleRate || 48000 };
+      if (hasAudioEnc) {
+        muxerOpts.audio = { codec: 'aac', numberOfChannels: 1, sampleRate: sr };
       }
-      const muxer = new Mp4Muxer.Muxer(muxerOptions);
+      const muxer = new Mp4Muxer.Muxer(muxerOpts);
 
       const vEncoder = new VideoEncoder({
         output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
@@ -2070,25 +2070,42 @@ async function createBulletproofRecorder() {
       });
 
       let aEncoder = null;
-      let audioReader = null;
-      let audioPumpActive = true;
-      if (hasAudioEncoder) {
-        const sr = audioCtx.sampleRate || 48000;
+      let pcmNode = null;
+      let audioTimestampUs = 0;
+
+      if (hasAudioEnc) {
         aEncoder = new AudioEncoder({
           output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
           error: (e) => console.warn('AudioEncoder:', e)
         });
         aEncoder.configure({ codec: 'mp4a.40.2', numberOfChannels: 1, sampleRate: sr, bitrate: 128000 });
-        const processor = new MediaStreamTrackProcessor({ track: audioTrack });
-        audioReader = processor.readable.getReader();
-        (async () => {
-          while (audioPumpActive) {
-            const { value, done } = await audioReader.read();
-            if (done || !value) break;
-            if (aEncoder.state === 'configured') aEncoder.encode(value);
-            value.close();
-          }
-        })().catch(() => {});
+
+        // Tap master audio directly via ScriptProcessor (100% supported on Android Chrome)
+        pcmNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        const silentTap = audioCtx.createGain();
+        silentTap.gain.value = 0;
+        if (analyser) analyser.connect(pcmNode);
+        if (bgmGain) bgmGain.connect(pcmNode);
+        pcmNode.connect(silentTap);
+        silentTap.connect(audioCtx.destination);
+
+        pcmNode.onaudioprocess = (ev) => {
+          if (!aEncoder || aEncoder.state !== 'configured') return;
+          const input = ev.inputBuffer.getChannelData(0);
+          const copy = new Float32Array(input.length);
+          copy.set(input);
+          const ad = new AudioData({
+            format: 'f32',
+            sampleRate: sr,
+            numberOfFrames: copy.length,
+            numberOfChannels: 1,
+            timestamp: audioTimestampUs,
+            data: copy
+          });
+          aEncoder.encode(ad);
+          ad.close();
+          audioTimestampUs += Math.round((copy.length / sr) * 1_000_000);
+        };
       }
 
       let frameIdx = 0;
@@ -2108,8 +2125,7 @@ async function createBulletproofRecorder() {
       return {
         stop: async () => {
           clearInterval(timer);
-          audioPumpActive = false;
-          if (audioReader) { try { await audioReader.cancel(); } catch {} }
+          if (pcmNode) { try { pcmNode.disconnect(); } catch {} }
           await vEncoder.flush();
           vEncoder.close();
           if (aEncoder) { await aEncoder.flush(); aEncoder.close(); }
@@ -2123,26 +2139,22 @@ async function createBulletproofRecorder() {
         }
       };
     } catch (err) {
-      console.warn('WebCodecs MP4 fallback to MediaRecorder:', err);
+      console.warn('MP4 encoder error, falling back:', err);
     }
   }
 
-  // PATH B: Strict 30fps Manual Frame-Stepped MediaRecorder Fallback
-  const canvasStream = canvas.captureStream(0);
+  // PATH B: Standard 30fps Stream Fallback (Never use captureStream(0) on Android!)
+  const canvasStream = canvas.captureStream(30);
   const videoTrack = canvasStream.getVideoTracks()[0];
   const audioTracks = destNode ? destNode.stream.getAudioTracks() : [];
   const combined = new MediaStream([videoTrack, ...audioTracks]);
   const rec = new MediaRecorder(combined, { videoBitsPerSecond: 2_800_000 });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-  const framePump = setInterval(() => {
-    if (videoTrack && typeof videoTrack.requestFrame === 'function') videoTrack.requestFrame();
-  }, 33);
   rec.start(500);
 
   return {
     stop: () => new Promise((resolve) => {
-      clearInterval(framePump);
       rec.onstop = () => {
         const secs = Math.max(1, Math.round((performance.now() - startTime) / 1000));
         resolve({ blob: new Blob(chunks, { type: 'video/webm' }), ext: 'webm', secs });
