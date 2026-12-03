@@ -1,3 +1,13 @@
+function safeParseJSON(str) {
+  try { return JSON.parse(str); } catch {}
+  const repaired = str
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/,\s*([}\]])/g, '$1')
+    .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+  return JSON.parse(repaired);
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -62,7 +72,7 @@ module.exports = async (req, res) => {
           const raw = genData.candidates?.[0]?.content?.parts?.[0]?.text || '';
           const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
           if (sIdx !== -1 && eIdx !== -1) {
-            return res.status(200).json({ result: JSON.parse(raw.slice(sIdx, eIdx + 1)), model });
+            return res.status(200).json({ result: safeParseJSON(raw.slice(sIdx, eIdx + 1)), model });
           }
         }
       } catch (e) { lastErr = e.message; }
@@ -77,7 +87,7 @@ module.exports = async (req, res) => {
           'api-subscription-key': String(sarvamKey).trim()
         },
         body: JSON.stringify({
-          model: 'sarvam-m',
+          model: 'sarvam-105b',
           messages: [
             { role: 'system', content: 'Return strictly valid JSON only. No markdown fences or extra text.' },
             { role: 'user', content: prompt }
@@ -90,7 +100,7 @@ module.exports = async (req, res) => {
         const raw = sData.choices?.[0]?.message?.content || '';
         const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
         if (sIdx !== -1 && eIdx !== -1) {
-          return res.status(200).json({ result: JSON.parse(raw.slice(sIdx, eIdx + 1)), model: 'sarvam-m' });
+          return res.status(200).json({ result: safeParseJSON(raw.slice(sIdx, eIdx + 1)), model: 'sarvam-105b' });
         }
       } else {
         lastErr += ` | Sarvam: ${sData.error?.message || sRes.status}`;
