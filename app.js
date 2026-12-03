@@ -1,4 +1,4 @@
-const APP_VERSION = 'v59.0';
+const APP_VERSION = 'v59.2';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -616,8 +616,10 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
     }
     if (s.sceneType === "flashback") {
       s.lighting = "night";
-      if (/hotel|bed|soyi|soya|room/.test(txt) && !/club|disco|dj|dance/.test(txt)) s.location = "hotel";
+      if (/restaurant|cafe|coffee|dinner|lunch|khana/.test(txt)) s.location = "cafe";
+      else if (/hotel|bed|soyi|soya/.test(txt) && !/club|disco|dj|dance/.test(txt)) s.location = "hotel";
       else if (/club|party|drink|tequila|dance|disco|dj/.test(txt)) s.location = "club";
+      else if (/bhag|bhaag|road|gali|street|bahar/.test(txt)) s.location = "street";
     }
 
     if (s.sceneType === "climax_closeup") {
@@ -879,11 +881,11 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     ctx.fillStyle = isNight ? '#064e3b' : '#15803d';
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 125, floorY - 455, 250, 120, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 135, floorY - 535, 270, 110, 8); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('CLASS 101 • EXAM TODAY', W * 0.5, floorY - 405);
+    ctx.fillText('CLASS 101 • EXAM TODAY', W * 0.5, floorY - 490);
     ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('E = mc²   |   Syllabus = ∞', W * 0.5, floorY - 372);
+    ctx.fillText('E = mc²   |   Syllabus = ∞', W * 0.5, floorY - 458);
 
     ctx.fillStyle = isNight ? '#334155' : '#cbd5e1';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -1105,6 +1107,22 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     ctx.fillStyle = isNight ? '#022c22' : '#a7f3d0';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
+
+    const storyCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
+    if (/chai|tapri|thela|stall|tea/.test(storyCtx)) {
+      const sx = W * 0.5 - 85, sy = floorY - 125;
+      ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
+      ctx.fillRect(sx + 10, sy - 70, 8, 70);
+      ctx.fillRect(sx + 152, sy - 70, 8, 70);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.roundRect(sx - 6, sy - 92, 182, 26, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fef08a'; ctx.font = '900 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CHAI TAPRI', sx + 85, sy - 74);
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath(); ctx.roundRect(sx, sy, 170, 125, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(sx + 35, sy - 24, 26, 24);
+    }
 
   } else {
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
@@ -1725,7 +1743,7 @@ function renderLoop() {
   }
   } finally { ctx.restore(); }
 
-  const cleanSub = (currentScene.text || '').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleanSub = (currentScene.text || '').replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
   if (currentScene.sceneType === "flashback") {
     ctx.save();
     ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
