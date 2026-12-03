@@ -1,4 +1,4 @@
-const APP_VERSION = 'v58.0';
+const APP_VERSION = 'v59.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -745,6 +745,52 @@ function isFemaleChar(char) {
   return FEMALE_ROLES.includes(char);
 }
 
+
+function adjustColorBrightness(hex, percent) {
+  if (!hex || !hex.startsWith('#')) return hex;
+  return '#' + hex.replace(/^#/, '').match(/.{2}/g).map(val => {
+    let num = parseInt(val, 16) + Math.round((percent / 100) * 255);
+    num = Math.min(255, Math.max(0, num));
+    return ('0' + num.toString(16)).slice(-2);
+  }).join('');
+}
+
+function drawWeatherEffects(loc, lighting, tick) {
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  if ((loc === 'street' || loc === 'park') && (lighting === 'night' || lighting === 'dramatic')) {
+    // Cinematic Rain
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 95; i++) {
+      const rx = (tick * 6 + i * 47) % W;
+      const ry = ((tick * 22 + i * 29) % (H + 60)) - 30;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 16);
+      ctx.stroke();
+    }
+  } else if (lighting === 'night') {
+    // Ground Mist / Fog
+    const fog = ctx.createLinearGradient(0, H, 0, H * 0.55);
+    fog.addColorStop(0, 'rgba(148, 163, 184, 0.22)');
+    fog.addColorStop(1, 'rgba(148, 163, 184, 0)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+  } else if (loc === 'club') {
+    // Floating Neon Particles
+    for (let i = 0; i < 18; i++) {
+      const px = (Math.sin(tick * 0.02 + i * 1.7) * 0.45 + 0.5) * W;
+      const py = (Math.cos(tick * 0.015 + i * 2.3) * 0.4 + 0.45) * H;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(236, 72, 153, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function getCharacterPalette(char, loc = 'room') {
   const base = {
     hero:    { shirt: '#e2e8f0', collar: '#cbd5e1', hair: '#1e293b', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#334155', tie: null, coat: false, vest: false },
@@ -773,6 +819,11 @@ function getCharacterPalette(char, loc = 'room') {
     pal.coat = true;
   } else if (loc === 'college') {
     pal.tie = '#0284c7';
+  }
+  const activeLight = (typeof currentScene !== 'undefined' && currentScene.lighting) ? currentScene.lighting : 'pastel';
+  if (activeLight === 'night' || loc === 'club' || loc === 'hotel') {
+    pal.shirt = adjustColorBrightness(pal.shirt, -16);
+    pal.pants = adjustColorBrightness(pal.pants, -10);
   }
   return pal;
 }
@@ -1690,6 +1741,7 @@ function renderLoop() {
     grad.addColorStop(1, "rgba(0,0,0,0.45)");
     ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
   }
+  drawWeatherEffects(loc, lighting, frameTick);
   drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || "", isDarkBg);
   if (elapsed < 0.18) {
     ctx.save();
