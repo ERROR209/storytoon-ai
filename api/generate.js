@@ -1,11 +1,22 @@
 function safeParseJSON(str) {
-  try { return JSON.parse(str); } catch {}
-  const repaired = str
+  const clean = str
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/,\s*([}\]])/g, '$1')
     .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-  return JSON.parse(repaired);
+  try { return JSON.parse(clean); } catch {}
+  // Salvage truncated JSON array if model hit output token limit
+  const firstArr = clean.indexOf('[');
+  if (firstArr !== -1) {
+    let sub = clean.slice(firstArr);
+    while (sub.lastIndexOf('}') > 0) {
+      sub = sub.slice(0, sub.lastIndexOf('}') + 1).replace(/,\s*$/, '');
+      try { return JSON.parse(sub + ']'); } catch {}
+      try { return JSON.parse(sub + ']}'); } catch {}
+      sub = sub.slice(0, -1);
+    }
+  }
+  return JSON.parse(clean);
 }
 
 module.exports = async (req, res) => {
@@ -71,8 +82,9 @@ module.exports = async (req, res) => {
           if (!genRes.ok) { lastErr = genData.error?.message || `HTTP ${genRes.status}`; continue; }
           const raw = genData.candidates?.[0]?.content?.parts?.[0]?.text || '';
           const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
-          if (sIdx !== -1 && eIdx !== -1) {
-            return res.status(200).json({ result: safeParseJSON(raw.slice(sIdx, eIdx + 1)), model });
+          if (sIdx !== -1) {
+            const slice = (eIdx > sIdx) ? raw.slice(sIdx, eIdx + 1) : raw.slice(sIdx);
+            return res.status(200).json({ result: safeParseJSON(slice), model });
           }
         }
       } catch (e) { lastErr = e.message; }

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v57.1';
+const APP_VERSION = 'v57.2';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -526,25 +526,26 @@ Return ONLY a JSON object:
 // AGENT 2: DOP / MULTI-CAST CAMERAMAN + VFX DIRECTOR
 async function runDirectorDOPAgent(key, models, draftScript) {
   setCrewState('director', 'active');
-  setStatus(`🎥 [2/4 DOP & VFX] Framing wide ensemble zoom-outs & solo close-ups...`);
-
-  const prompt = `You are a Film Director & Cinematographer. Direct camera framing for each line:
-- shot:
-  * "wide": Wide ensemble zoom-out shot whenever 3 characters are on screen in "cast".
-  * "normal": Medium two-shot when 2 characters are on screen (~65% of 2-person lines).
-  * "in": Focused solo speaker close-up for punchlines/reactions (~35% of lines).
+  const results = [];
+  const CHUNK = 18;
+  for (let i = 0; i < draftScript.length; i += CHUNK) {
+    const part = draftScript.slice(i, i + CHUNK);
+    setStatus(`🎥 [2/4 DOP & VFX] Framing shots ${i + 1}-${i + part.length}/${draftScript.length}...`);
+    const prompt = `You are a Film Director & Cinematographer. Direct camera framing for each line:
+- shot: "wide" (3-4 people), "normal" (2-person two-shot), or "in" (solo close-up).
 - gesture: "explain", "point", "facepalm", "crossed", "shocked_hands", "shrug".
 - prop: "none" (default), "phone", "chai" (ONLY if literally mentioned in that line).
 - sfx: "none", "bonk", "boom", "sting", "gasp".
 
 Script to direct:
-${JSON.stringify(draftScript)}
+${JSON.stringify(part)}
 
 Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (strictly preserve "sceneType", "location", "reactions", and "ttsText"). JSON array ONLY.`;
-
-  const directed = await callGeminiAgent(key, models, prompt, 0.35, false);
+    const directedChunk = await callGeminiAgent(key, models, prompt, 0.35, false);
+    if (Array.isArray(directedChunk)) results.push(...directedChunk);
+  }
   setCrewState('director', 'done');
-  return directed;
+  return results.length ? results : draftScript;
 }
 
 function inferTopicLocation(topicText) {
