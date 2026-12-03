@@ -1,4 +1,4 @@
-const APP_VERSION = 'v56.0';
+const APP_VERSION = 'v57.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -505,7 +505,7 @@ Return ONLY a JSON object:
     const half1 = Math.floor(targetLines / 2);
     const half2 = targetLines - half1;
     setStatus(`✍️ [1/4 Intelligent Writer] Writing Part A (Acts 1-3: ${half1} lines)...`);
-    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "\nWrite Acts 1 to 3 ONLY and stop right at the biggest midpoint twist!";
+    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "\nIMPORTANT: Write Acts 1 to 3 ONLY and stop on a CLIFFHANGER midpoint twist! Do NOT conclude the story and NEVER write 'The End' in Part A!";
     const r1 = await callGeminiAgent(key, models, p1, 0.88, true);
     const s1 = Array.isArray(r1) ? r1 : (r1.scenes || []);
     const lastContext = s1.slice(-3).map(s => `${s.char}: ${s.text}`).join(" | ");
@@ -610,16 +610,20 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
     if (s.sceneType === "flashback" && !hasPastTrigger) {
       s.sceneType = "live";
     }
+    if (hasPastTrigger) {
+      s.sceneType = "flashback";
+    }
     if (s.sceneType === "flashback") {
       s.lighting = "night";
-      if (/club|party|drink|tequila|dance/.test(txt)) s.location = "club";
-      else if (/hotel|bed|soyi|soya|room/.test(txt)) s.location = "hotel";
+      if (/hotel|bed|soyi|soya|room/.test(txt) && !/club|disco|dj|dance/.test(txt)) s.location = "hotel";
+      else if (/club|party|drink|tequila|dance|disco|dj/.test(txt)) s.location = "club";
     }
 
     if (s.sceneType === "climax_closeup") {
       s.shot = "in";
     } else if (s.cast.length >= 3) {
-      s.shot = "wide";
+      // Every 3rd line in a 3-4 person group scene, cut to speaker close-up for cinematic variety
+      s.shot = (idx % 3 === 2) ? "in" : "wide";
     } else if (s.shot !== "normal" && s.shot !== "in") {
       s.shot = "normal";
     }
@@ -1483,18 +1487,21 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
 function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
   const W = canvas.width, H = canvas.height;
 
-  if (punchText && punchText.trim()) {
+  if (punchText && String(punchText).trim()) {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '800 34px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = isDarkBg ? 'rgba(255, 255, 255, 0.92)' : '#1e293b';
-    ctx.shadowColor = isDarkBg ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)';
-    ctx.shadowBlur = 10;
-    ctx.fillText(punchText.trim(), W * 0.5, H * 0.14);
+    ctx.font = '900 32px system-ui, -apple-system, sans-serif';
+    const pTxt = String(punchText).trim();
+    const pw = Math.min(W - 80, ctx.measureText(pTxt).width + 44);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath(); ctx.roundRect((W - pw) * 0.5, H * 0.09, pw, 48, 14); ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(pTxt, W * 0.5, H * 0.09 + 34);
     ctx.restore();
   }
 
-  if (!text || !text.trim()) return;
+  const clean = String(text || '').trim();
+  if (!clean) return;
   const speakerColors = {
     hero: '#60a5fa',
     bro: '#fbbf24',
@@ -1507,13 +1514,13 @@ function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
   };
 
   ctx.save();
-  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+  ctx.font = '800 29px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
 
-  const words = text.trim().split(' ');
+  const words = clean.split(/\s+/);
   const lines = [];
   let line = '';
-  const maxLineW = W - 120;
+  const maxLineW = W - 110;
   for (let n = 0; n < words.length; n++) {
     const test = line + words[n] + ' ';
     if (ctx.measureText(test).width > maxLineW && n > 0) {
@@ -1523,24 +1530,24 @@ function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
       line = test;
     }
   }
-  lines.push(line.trim());
+  if (line.trim()) lines.push(line.trim());
 
-  const lineH = 38;
+  const lineH = 36;
   const boxH = lines.length * lineH + 26;
-  const boxW = Math.min(W - 60, Math.max(...lines.map(l => ctx.measureText(l).width)) + 56);
+  const boxW = Math.min(W - 50, Math.max(...lines.map(l => ctx.measureText(l).width)) + 52);
   const boxX = (W - boxW) * 0.5;
-  const boxY = H - boxH - 42;
+  const boxY = H - boxH - 38;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.strokeStyle = speakerColors[char] || 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 2.5;
+  ctx.fillStyle = 'rgba(10, 15, 28, 0.86)';
+  ctx.strokeStyle = speakerColors[char] || '#38bdf8';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fill();
   ctx.stroke();
 
   for (let i = 0; i < lines.length; i++) {
-    const ty = boxY + 38 + i * lineH;
+    const ty = boxY + 36 + i * lineH;
     ctx.fillStyle = i === lines.length - 1 ? '#fef08a' : '#ffffff';
     ctx.fillText(lines[i], W * 0.5, ty);
   }
@@ -1582,7 +1589,7 @@ function renderLoop() {
   if (!castList.includes(speaker)) castList = [speaker, ...castList.slice(0, 3)];
 
   const isMultiCast = castList.length >= 3;
-  const shot = isMultiCast ? 'wide' : (currentScene.shot === 'in' ? 'in' : 'normal');
+  const shot = currentScene.shot === 'in' ? 'in' : (isMultiCast ? 'wide' : 'normal');
   const loc = currentScene.location || 'room';
   const lighting = currentScene.lighting || 'pastel';
   const isDarkBg = lighting === 'night' || lighting === 'dramatic' || loc === 'gym' || loc === 'club' || loc === 'hotel';
@@ -1735,7 +1742,10 @@ function prepareTextForTTS(rawText) {
     .replace(/\bfir\b/gi, 'phir')
     .replace(/\bkyu\b/gi, 'kyun')
     .replace(/\bnhi\b/gi, 'nahin')
-    .replace(/\bpls\b/gi, 'please');
+    .replace(/\bpls\b/gi, 'please')
+    .replace(/\btune\b/gi, 'toone')
+    .replace(/\bshana\b/gi, 'shaana')
+    .replace(/\bdhajjiyan\b/gi, 'dhajjiyaan');
   t = t.replace(/\s+(lekin|par|magar|aur\s+tabhi|achanak)\s+/gi, '... $1 ');
   return { ttsText: t, hasCensor };
 }
@@ -2032,11 +2042,12 @@ async function createBulletproofRecorder() {
   const combined = new MediaStream([videoTrack, ...audioTracks]);
 
   const candidates = [
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' },
+    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
     { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' }
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' }
   ];
 
   let chosen = { mime: '', ext: 'webm' };
@@ -2048,8 +2059,8 @@ async function createBulletproofRecorder() {
   }
 
   const options = chosen.mime
-    ? { mimeType: chosen.mime, videoBitsPerSecond: 2_800_000 }
-    : { videoBitsPerSecond: 2_800_000 };
+    ? { mimeType: chosen.mime, videoBitsPerSecond: 3_000_000, audioBitsPerSecond: 128_000 }
+    : { videoBitsPerSecond: 3_000_000 };
 
   const rec = new MediaRecorder(combined, options);
   const chunks = [];
@@ -2059,17 +2070,10 @@ async function createBulletproofRecorder() {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
-  const pump = setInterval(() => {
-    if (videoTrack && typeof videoTrack.requestFrame === 'function') {
-      videoTrack.requestFrame();
-    }
-  }, 33);
-
-  rec.start(250);
+  rec.start(500);
 
   return {
     stop: () => new Promise((resolve) => {
-      clearInterval(pump);
       rec.onstop = () => {
         const secs = Math.max(1, Math.round((performance.now() - startTime) / 1000));
         const finalType = chosen.ext === 'mp4' ? 'video/mp4' : 'video/webm';

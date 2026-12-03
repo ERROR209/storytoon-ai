@@ -5,6 +5,9 @@ function polishDesiPhonetics(text) {
     .replace(/[^\x00-\x7F]/g, " ")
     .replace(/\bsannata\b/gi, "sannaata")
     .replace(/\bkhandan\b/gi, "khaandaan")
+    .replace(/\btune\b/gi, "toone")
+    .replace(/\bshana\b/gi, "shaana")
+    .replace(/\bdhajjiyan\b/gi, "dhajjiyaan")
     .replace(/\s+/g, " ")
     .trim();
 }
