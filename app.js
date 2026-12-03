@@ -1,4 +1,4 @@
-const APP_VERSION = 'v57.2';
+const APP_VERSION = 'v58.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -2037,48 +2037,115 @@ function playAudioOnce(audioBuffer) {
 // AGENT 5: EDITOR & FINAL QC SUPERVISOR
 // =========================================================================
 async function createBulletproofRecorder() {
-  const canvasStream = canvas.captureStream(30);
-  const videoTrack = canvasStream.getVideoTracks()[0];
-  const audioTracks = destNode ? destNode.stream.getAudioTracks() : [];
-  const combined = new MediaStream([videoTrack, ...audioTracks]);
+  const startTime = performance.now();
 
-  const candidates = [
-    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
-    { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' }
-  ];
+  // PATH A: Real Hardware H.264 MP4 Encoder (100% Smooth on Android Gallery, MIUI Player & WhatsApp!)
+  if (typeof VideoEncoder !== 'undefined' && typeof Mp4Muxer !== 'undefined' && destNode) {
+    try {
+      const W = canvas.width % 2 === 0 ? canvas.width : canvas.width - 1;
+      const H = canvas.height % 2 === 0 ? canvas.height : canvas.height - 1;
+      const audioTrack = destNode.stream.getAudioTracks()[0];
+      const hasAudioEncoder = typeof AudioEncoder !== 'undefined' && audioTrack && typeof MediaStreamTrackProcessor !== 'undefined';
 
-  let chosen = { mime: '', ext: 'webm' };
-  for (const c of candidates) {
-    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mime)) {
-      chosen = c;
-      break;
+      const muxerOptions = {
+        target: new Mp4Muxer.ArrayBufferTarget(),
+        video: { codec: 'avc', width: W, height: H },
+        fastStart: 'in-memory'
+      };
+      if (hasAudioEncoder) {
+        muxerOptions.audio = { codec: 'aac', numberOfChannels: 1, sampleRate: audioCtx.sampleRate || 48000 };
+      }
+      const muxer = new Mp4Muxer.Muxer(muxerOptions);
+
+      const vEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (e) => console.warn('VideoEncoder:', e)
+      });
+      vEncoder.configure({
+        codec: 'avc1.42001f',
+        width: W,
+        height: H,
+        bitrate: 2_800_000,
+        framerate: 30
+      });
+
+      let aEncoder = null;
+      let audioReader = null;
+      let audioPumpActive = true;
+      if (hasAudioEncoder) {
+        const sr = audioCtx.sampleRate || 48000;
+        aEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (e) => console.warn('AudioEncoder:', e)
+        });
+        aEncoder.configure({ codec: 'mp4a.40.2', numberOfChannels: 1, sampleRate: sr, bitrate: 128000 });
+        const processor = new MediaStreamTrackProcessor({ track: audioTrack });
+        audioReader = processor.readable.getReader();
+        (async () => {
+          while (audioPumpActive) {
+            const { value, done } = await audioReader.read();
+            if (done || !value) break;
+            if (aEncoder.state === 'configured') aEncoder.encode(value);
+            value.close();
+          }
+        })().catch(() => {});
+      }
+
+      let frameIdx = 0;
+      const fps = 30;
+      const frameDurationUs = Math.round(1_000_000 / fps);
+      const timer = setInterval(() => {
+        if (vEncoder.state !== 'configured' || vEncoder.encodeQueueSize > 8) return;
+        const vf = new VideoFrame(canvas, {
+          timestamp: frameIdx * frameDurationUs,
+          duration: frameDurationUs
+        });
+        vEncoder.encode(vf, { keyFrame: frameIdx % 60 === 0 });
+        vf.close();
+        frameIdx++;
+      }, 1000 / fps);
+
+      return {
+        stop: async () => {
+          clearInterval(timer);
+          audioPumpActive = false;
+          if (audioReader) { try { await audioReader.cancel(); } catch {} }
+          await vEncoder.flush();
+          vEncoder.close();
+          if (aEncoder) { await aEncoder.flush(); aEncoder.close(); }
+          muxer.finalize();
+          const secs = Math.max(1, Math.round((performance.now() - startTime) / 1000));
+          return {
+            blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }),
+            ext: 'mp4',
+            secs
+          };
+        }
+      };
+    } catch (err) {
+      console.warn('WebCodecs MP4 fallback to MediaRecorder:', err);
     }
   }
 
-  const options = chosen.mime
-    ? { mimeType: chosen.mime, videoBitsPerSecond: 3_000_000, audioBitsPerSecond: 128_000 }
-    : { videoBitsPerSecond: 3_000_000 };
-
-  const rec = new MediaRecorder(combined, options);
+  // PATH B: Strict 30fps Manual Frame-Stepped MediaRecorder Fallback
+  const canvasStream = canvas.captureStream(0);
+  const videoTrack = canvasStream.getVideoTracks()[0];
+  const audioTracks = destNode ? destNode.stream.getAudioTracks() : [];
+  const combined = new MediaStream([videoTrack, ...audioTracks]);
+  const rec = new MediaRecorder(combined, { videoBitsPerSecond: 2_800_000 });
   const chunks = [];
-  const startTime = performance.now();
-
-  rec.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
-
+  rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+  const framePump = setInterval(() => {
+    if (videoTrack && typeof videoTrack.requestFrame === 'function') videoTrack.requestFrame();
+  }, 33);
   rec.start(500);
 
   return {
     stop: () => new Promise((resolve) => {
+      clearInterval(framePump);
       rec.onstop = () => {
         const secs = Math.max(1, Math.round((performance.now() - startTime) / 1000));
-        const finalType = chosen.ext === 'mp4' ? 'video/mp4' : 'video/webm';
-        resolve({ blob: new Blob(chunks, { type: finalType }), ext: chosen.ext, secs });
+        resolve({ blob: new Blob(chunks, { type: 'video/webm' }), ext: 'webm', secs });
       };
       rec.stop();
     })
