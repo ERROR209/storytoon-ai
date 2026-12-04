@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.2';
+const APP_VERSION = 'v60.3';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');

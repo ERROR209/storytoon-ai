@@ -73,7 +73,7 @@ export default async function handler(req, res) {
   let lastErr = 'All keys exhausted';
 
   try {
-    const fastModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    const fastModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'];
     for (const key of rawKeys) {
       for (const model of fastModels) {
         try {
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
                   responseMimeType: 'application/json',
                   temperature: temp,
                   maxOutputTokens: 8192,
-                  thinkingConfig: { thinkingBudget: 0 }
+                  ...(model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {})
                 }
               })
             }
