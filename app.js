@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.1';
+const APP_VERSION = 'v60.2';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1156,22 +1156,6 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     const parkCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
     if (/chai|tapri|thela|stall|tea/.test(parkCtx)) {
-      const sx = W * 0.5 - 85, sy = floorY - 125;
-      ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
-      ctx.fillRect(sx + 10, sy - 70, 8, 70);
-      ctx.fillRect(sx + 152, sy - 70, 8, 70);
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.roundRect(sx - 6, sy - 92, 182, 26, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fef08a'; ctx.font = '900 14px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('CHAI TAPRI', sx + 85, sy - 74);
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath(); ctx.roundRect(sx, sy, 170, 125, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(sx + 35, sy - 24, 26, 24);
-    }
-
-    const storyCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
-    if (/chai|tapri|thela|stall|tea/.test(storyCtx)) {
       const sx = W * 0.5 - 85, sy = floorY - 125;
       ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
       ctx.fillRect(sx + 10, sy - 70, 8, 70);
