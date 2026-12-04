@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.0';
+const APP_VERSION = 'v60.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -416,7 +416,7 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
   const allGeminiKeys = apiKeyInput ? apiKeyInput.value.trim() : key;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 55000);
+  const timer = setTimeout(() => ctrl.abort(), 120000);
   try {
     const res = await fetch("/api/generate", {
       method: "POST",
@@ -533,7 +533,7 @@ Return ONLY a JSON array of ${lineCount} scene objects:
   let finalScenes = [];
   if (isLong) {
     // Multi-act sequential generation using the SAME Master Beat-Sheet so story NEVER repeats or drifts
-    const chunkCount = targetLines >= 50 ? 4 : 3;
+    const chunkCount = targetLines >= 50 ? 6 : 3;
     const perChunk = Math.ceil(targetLines / chunkCount);
     for (let c = 0; c < chunkCount; c++) {
       const remaining = targetLines - finalScenes.length;
@@ -572,7 +572,7 @@ Return ONLY a JSON array of ${lineCount} scene objects:
 async function runDirectorDOPAgent(key, models, draftScript) {
   setCrewState('director', 'active');
   const results = [];
-  const CHUNK = 18;
+  const CHUNK = 12;
   for (let i = 0; i < draftScript.length; i += CHUNK) {
     const part = draftScript.slice(i, i + CHUNK);
     setStatus(`🎥 [2/4 DOP & VFX] Framing shots ${i + 1}-${i + part.length}/${draftScript.length}...`);

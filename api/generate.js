@@ -33,49 +33,21 @@ module.exports = async (req, res) => {
     if (action === 'tts') {
       if (!keys.length) return res.status(400).json({ error: 'Missing Gemini API key' });
       let lastErr = 'Gemini TTS failed';
-      for (const key of keys) {
-        try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          const d = await r.json();
-          if (!r.ok) { lastErr = d.error?.message || `HTTP ${r.status}`; continue; }
-          const b64 = d.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-          if (b64) return res.status(200).json({ audioBase64: b64 });
-        } catch (e) { lastErr = e.message; }
-      }
-      return res.status(502).json({ error: lastErr });
-    }
-
-    // ACTION 2: Script / DOP Generation via Vercel Server (Bypasses Mobile IP Geo-Block)
-    const openCh = expectObject ? '{' : '[';
-    const closeCh = expectObject ? '}' : ']';
-    let lastErr = 'No valid API key';
-
+      const fastModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     for (const key of keys) {
-      try {
-        const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-        const listData = await listRes.json();
-        if (!listRes.ok) { lastErr = listData.error?.message || `HTTP ${listRes.status}`; continue; }
-
-        const models = (listData.models || [])
-          .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-          .map(m => m.name.replace('models/', ''))
-          .filter(n => !n.includes('tts') && !n.includes('image') && !n.includes('audio') && !n.includes('embedding') && !n.includes('1.5') && !n.includes('2.0'))
-          .sort((a, b) => {
-            const score = (n) => (n === 'gemini-2.5-flash' ? 30 : (n.includes('2.5-flash') && !n.includes('lite') ? 20 : (n.includes('flash') ? 10 : 0)));
-            return score(b) - score(a);
-          });
-
-        for (const model of models) {
+      for (const model of fastModels) {
+        try {
           const genRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: temp, maxOutputTokens: 8192 }
+              generationConfig: {
+                responseMimeType: 'application/json',
+                temperature: temp,
+                maxOutputTokens: 8192,
+                thinkingConfig: { thinkingBudget: 0 }
+              }
             })
           });
           const genData = await genRes.json();
@@ -86,8 +58,8 @@ module.exports = async (req, res) => {
             const slice = (eIdx > sIdx) ? raw.slice(sIdx, eIdx + 1) : raw.slice(sIdx);
             return res.status(200).json({ result: safeParseJSON(slice), model });
           }
-        }
-      } catch (e) { lastErr = e.message; }
+        } catch (e) { lastErr = e.message; }
+      }
     }
 
     // Automatic Fallback to Sarvam-M if Sarvam Key is provided
