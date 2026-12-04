@@ -33,6 +33,7 @@ function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
   if (char === 'bro') { pitch = '+12Hz'; rate = '+10%'; }
   else if (char === 'villain') { pitch = '-12Hz'; rate = '-4%'; }
   else if (char === 'gf') { voice = 'hi-IN-SwaraNeural'; pitch = '+5Hz'; rate = '+6%'; }
+  else if (char === 'gf2') { voice = 'hi-IN-SwaraNeural'; pitch = '+9Hz'; rate = '+8%'; }
   else if (char === 'sister') { voice = 'hi-IN-SwaraNeural'; pitch = '+14Hz'; rate = '+10%'; }
   else if (char === 'mom') { voice = 'hi-IN-SwaraNeural'; pitch = '-8Hz'; rate = '-2%'; }
   else if (char === 'bhabhi') { voice = 'hi-IN-SwaraNeural'; pitch = '-2Hz'; rate = '+2%'; }
@@ -85,6 +86,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
     villain: { speaker: 'rahul',  pace: 0.94, temp: 0.62 },
     npc:     { speaker: 'amit',   pace: 1.00, temp: 0.60 },
     gf:      { speaker: 'priya',  pace: 1.06, temp: 0.70 },
+    gf2:     { speaker: 'anushka', pace: 1.08, temp: 0.72 },
     sister:  { speaker: 'neha',   pace: 1.11, temp: 0.72 },
     mom:     { speaker: 'pooja',  pace: 0.92, temp: 0.64 },
     bhabhi:  { speaker: 'kavya',  pace: 0.98, temp: 0.68 }

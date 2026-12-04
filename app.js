@@ -1,4 +1,4 @@
-const APP_VERSION = 'v59.2';
+const APP_VERSION = 'v60.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -14,7 +14,7 @@ const statusBar = document.getElementById('statusBar');
 const downloadLink = document.getElementById('downloadLink');
 
 const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel'];
-const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'sister'];
+const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'];
 
 const randomTopics = [
   "Office mein boss ki chugli karte waqt peeche khud boss khada tha",
@@ -439,88 +439,133 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   }
 }
 
-// AGENT 1: INTELLIGENT STORY-AWARE SCRIPTWRITER & SCENE ARCHITECT
+// AGENT 1: TOPIC-LOCKED STORY ARCHITECT & BEAT-SHEET SCRIPTWRITER
 async function runScriptwriterAgent(key, models, topic, partNum, totalParts, prevEnding, targetLines) {
   setCrewState("writer", "active");
   const isLong = targetLines >= 26;
-  setStatus(`✍️ [1/4 Intelligent Writer] Analyzing story & writing ${targetLines}-line ${isLong ? "Multi-Act Movie" : "script"}...`);
-
-  const cont = partNum > 1
-    ? `Continue seamlessly from: "${prevEnding}".`
-    : (totalParts > 1 ? `Part 1 of ${totalParts}. End on a wild cliffhanger!` : `Complete story with proper setup, twists, and a killer climax punchline.`);
-
-  const actStructure = targetLines >= 50
-    ? `5-ACT FULL MOVIE STRUCTURE (${targetLines} lines total):
-- Act 1 (Lines 1-10): Relatable opening hook + full situation setup with starting characters on screen.
-- Act 2 (Lines 11-22): Complication & new character entry/confrontation.
-- Act 3 (Lines 23-34): Major plot twist, rising tension, and sharp comebacks.
-- Act 4 (Lines 35-44): Secret reveal / climax confrontation (ONLY use "flashback" if the story actually involves a past secret event!).
-- Act 5 (Lines 45-${targetLines}): Explosive finale, karma/roast, and unforgettable callback punchline.`
-    : (targetLines >= 26
-      ? `4-ACT DRAMA STRUCTURE (${targetLines} lines total):
-- Act 1 (Lines 1-7): Clear setup & hook with starting characters physically present.
-- Act 2 (Lines 8-14): Unexpected entry & conflict escalation.
-- Act 3 (Lines 15-22): Big twist & reveal (use "flashback" ONLY if a past event is actually being revealed!).
-- Act 4 (Lines 23-${targetLines}): Savage climax & final punchline.`
-      : `3-ACT CRISP ARC (${targetLines} lines): Strong hook -> Escalating twist -> Killer punchline.`);
-
   const genre = toneSelect.value;
-  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (CarryMinati / BB Ki Vines / Ashish Chanchlani vibe)! Natural Indian street slang (\"saale\", \"kamine\", \"harami\", \"chomu\", \"tharki\") + bold naughty banter when relevant. Zero boring moral gyaan!";
-  if (genre.includes("Double Meaning")) styleDirection = "BOLD 18+ DOUBLE MEANING (NAUGHTY DESI) COMEDY! Spicy misunderstandings, naughty teasing, and raw Desi slang!";
-  else if (genre.includes("Savage")) styleDirection = "ULTRA SAVAGE & BRUTAL ROAST! Ruthless insults and raw Desi comebacks!";
+
+  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (BB Ki Vines / Ashish Chanchlani / NOT YOUR TYPE vibe). Natural Indian slang & sharp comic timing.";
+  if (genre.includes("Double Meaning")) styleDirection = "BOLD 18+ DOUBLE MEANING NAUGHTY DESI COMEDY with spicy misunderstandings.";
+  else if (genre.includes("Savage")) styleDirection = "ULTRA SAVAGE & BRUTAL ROAST with ruthless comebacks.";
   else if (genre.includes("Emotional")) styleDirection = "DEEP EMOTIONAL & RELATABLE Hinglish drama with heartfelt twists.";
   else if (genre.includes("Dark")) styleDirection = "DARK COMEDY & IRONIC TWIST! Catching someone red-handed or savage karma.";
-  else if (genre.includes("Relatable")) styleDirection = "Relatable, witty Indian Hinglish banter like NOT YOUR TYPE with natural slang and sharp comic timing.";
 
-  const prompt = `You are an intelligent Indian YouTube story architect & comedy director (BB Ki Vines / Ashish Chanchlani / NOT YOUR TYPE).
-Write an EXACTLY ${targetLines}-line Hinglish dialogue script for: "${topic}".
-STYLE & TONE: ${styleDirection}
-${cont}
-${actStructure}
+  // STEP 1A: Build Strict Topic-Locked Cast Bible & Plot Beat-Sheet
+  setStatus(`✍️ [1/4 Story Architect] Locking cast & plot outline for "${topic.slice(0, 32)}..."`);
+  const biblePrompt = `You are a Story Architect for an Indian animated show.
+Analyze this topic: "${topic}"
+Tone: ${genre}
+${partNum > 1 ? `Previous episode ended with: "${prevEnding}"` : ""}
 
-INTELLIGENT SCENE & CAST UNDERSTANDING RULES:
-1. COMPLETE CAST PRESENCE: Every character mentioned in the topic MUST appear and participate!
-   - If the topic has 2 girlfriends (1st GF + 2nd GF), use "gf" for 1st GF and "bhabhi" (or "sister") for 2nd GF so BOTH appear together on screen without replacing each other!
-   - Available roles: Male ("hero", "bro", "villain" [Boss/Dad/Teacher/Uncle], "npc"), Female ("gf", "bhabhi", "sister", "mom" [Aunty/Mummy]).
-2. CONTEXT-SMART SCENE TYPE ("sceneType"):
-   - "live" (DEFAULT for 90%+ scenes): Present-moment action in the main location.
-   - "flashback" (STRICTLY CONDITIONAL!): Set "sceneType": "flashback" ONLY when a character explicitly reveals or recalls a past secret event (like a past club/hotel night, yesterday's betrayal, or childhood memory) AND set "location" to where that past event happened ("club", "hotel", "room", "street", "college", etc.). NEVER add a flashback if the story doesn't need one!
-   - "climax_closeup": Use for shocking reveals ("Hello Jiju!", caught red-handed, betrayal twist) to trigger a dramatic close-up reaction shot.
-3. STRICT CHARACTER ENTRY ("cast"): Up to 4 characters on screen (e.g. ["hero", "gf", "bhabhi", "sister"]). Only add a character to "cast" when they are physically in that scene!
-4. PER-CHARACTER REACTIONS ("reactions"): Assign individual emotion ("normal", "shocked", "smug", "angry", "crying", "sweat") to EVERY character in "cast".
-5. STRICT DIRECT DIALOGUE ONLY (ZERO NARRATION!): Every single line MUST be direct spoken words from the character to another character on screen (e.g. "Arey yaar yeh kaun hai?!"). NEVER write 3rd-person narration or storytelling (FORBIDDEN: "Bhai log socha tha...", "Tabhi achanak entry hoti hai...", "Meri gf boli..."). 100% ROMAN ENGLISH LETTERS ONLY, 10-14 natural spoken words per line.
-6. LOCATIONS: "room", "cafe", "college", "office", "park", "street", "hospital", "gym", "club", "hotel".
-7. LIGHTING: "pastel", "night", or "dramatic".
-8. PUNCH ("punch"): 1-to-3 word bold label on key beats (or "").
+STRICT CAST RULES (CRITICAL):
+- ONLY include characters that are explicitly mentioned or strictly required by the topic!
+- NEVER add a girlfriend ("gf" or "gf2") unless the topic mentions girlfriend/love/date/crush/ladki!
+- Available role IDs:
+  * "hero": Main male lead
+  * "bro": Male best friend / dost
+  * "npc": Shopkeeper / Chaiwala / Waiter / Guard / Stranger
+  * "villain": Boss / Papa / Teacher / Strict Uncle
+  * "gf": 1st Girlfriend / Crush
+  * "gf2": 2nd Girlfriend (ONLY if topic explicitly has 2 girlfriends! NEVER call her Bhabhi!)
+  * "mom": Mother / Aunty
+  * "bhabhi": Sister-in-law (ONLY if topic explicitly says Bhabhi)
+  * "sister": Sister / Behen
 
 Return ONLY a JSON object:
 {
-  "bible": { "primaryLocation": "cafe", "hasFlashback": false, "characters": ["hero", "gf"], "summary": "Plot summary" },
-  "scenes": [
-    {"char":"gf","cast":["hero","gf"],"reactions":{"hero":"smug","gf":"smug"},"sceneType":"live","location":"cafe","lighting":"pastel","punch":"Coffee Date","text":"10-14 words punchy raw Roman Hinglish"}
+  "allowedCast": ["hero", "npc"],
+  "characterRules": {
+    "hero": "Customer boy; calls npc 'Bhaiya'",
+    "npc": "Chaiwala; calls hero 'Bhai' or 'Saahab' (NEVER 'babu')"
+  },
+  "primaryLocation": "park",
+  "acts": [
+    "Act 1: Setup at the location with allowedCast",
+    "Act 2: Complication / funny argument",
+    "Act 3: Midpoint twist",
+    "Act 4: Escalation",
+    "Act 5: Final climax & punchline"
   ]
 }`;
 
-  if (targetLines >= 48) {
-    const half1 = Math.floor(targetLines / 2);
-    const half2 = targetLines - half1;
-    setStatus(`✍️ [1/4 Intelligent Writer] Writing Part A (Acts 1-3: ${half1} lines)...`);
-    const p1 = prompt.replace(new RegExp(String(targetLines), "g"), String(half1)) + "\nIMPORTANT: Write Acts 1 to 3 ONLY and stop on a CLIFFHANGER midpoint twist! Do NOT conclude the story and NEVER write 'The End' in Part A!";
-    const r1 = await callGeminiAgent(key, models, p1, 0.88, true);
-    const s1 = Array.isArray(r1) ? r1 : (r1.scenes || []);
-    const lastContext = s1.slice(-3).map(s => `${s.char}: ${s.text}`).join(" | ");
+  const bible = await callGeminiAgent(key, models, biblePrompt, 0.4, true);
+  const allowedCast = Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
+    ? bible.allowedCast.slice(0, 4)
+    : ["hero", "bro"];
+  const acts = Array.isArray(bible.acts) && bible.acts.length >= 3
+    ? bible.acts
+    : ["Act 1: Setup", "Act 2: Conflict", "Act 3: Twist & Climax"];
 
-    setStatus(`✍️ [1/4 Intelligent Writer] Writing Part B (Acts 4-5 Climax: ${half2} lines)...`);
-    const p2 = prompt.replace(new RegExp(String(targetLines), "g"), String(half2)) + `\nCRITICAL CONTINUATION RULE: Do NOT restart or summarize the story from the beginning! Continue IMMEDIATELY from the very next second after: "${lastContext}" using direct spoken dialogue only (NO third-person narration). Write Acts 4 & 5 (final reveal + explosive climax)!`;
-    const r2 = await callGeminiAgent(key, models, p2, 0.88, true);
-    const s2 = Array.isArray(r2) ? r2 : (r2.scenes || []);
-    setCrewState("writer", "done");
-    return [...s1, ...s2];
+  const writeBatch = async (lineCount, actInstruction, priorLines = []) => {
+    const priorSummary = priorLines.length
+      ? `ALREADY WRITTEN DIALOGUES (DO NOT REPEAT THESE EVENTS OR LINES! Continue forward):
+${priorLines.slice(-5).map(l => `- ${l.char}: ${l.text}`).join('\n')}`
+      : "Start directly from Scene 1.";
+
+    const batchPrompt = `Write EXACTLY ${lineCount} lines of direct spoken Hinglish dialogue.
+Topic: "${topic}"
+Style: ${styleDirection}
+LOCKED CAST (ONLY use these role IDs in "char" and "cast" — NO uninvited characters!): ${JSON.stringify(allowedCast)}
+CHARACTER SPEAKING & ADDRESSING RULES: ${JSON.stringify(bible.characterRules || {})}
+MASTER STORY OUTLINE: ${JSON.stringify(acts)}
+CURRENT ASSIGNMENT: ${actInstruction}
+${priorSummary}
+
+STRICT RULES:
+1. ZERO NARRATION: Every line must be direct spoken dialogue between characters on screen.
+2. ROLE & ADDRESSING LOCK: A shopkeeper/npc NEVER calls hero "babu". "gf2" is a girlfriend, NEVER call her "Bhabhi ji".
+3. DUAL TEXT OUTPUT:
+   - "text": 100% clean Roman English Hinglish letters ONLY (10-14 words) for on-screen subtitles.
+   - "ttsText": Same dialogue in natural Devanagari Hindi script (e.g. "अरे भाई बारिश में गरमा गरम चाय पिला दे!") for authentic Indian voice acting.
+4. "sceneType": "live" (default), "flashback" (ONLY when recalling a past event), or "climax_closeup".
+5. "location": one of ["room","cafe","college","office","park","street","hospital","gym","club","hotel"].
+6. "lighting": "pastel", "night", or "dramatic".
+7. "reactions": emotion ("normal","shocked","smug","angry","crying","sweat") for each character in "cast".
+
+Return ONLY a JSON array of ${lineCount} scene objects:
+[{"char":"${allowedCast[0]}","cast":${JSON.stringify(allowedCast.slice(0,2))},"reactions":{"${allowedCast[0]}":"normal"},"sceneType":"live","location":"${bible.primaryLocation || 'room'}","lighting":"pastel","punch":"","text":"Roman Hinglish subtitle","ttsText":"देवनागरी हिंदी संवाद"}]`;
+
+    const res = await callGeminiAgent(key, models, batchPrompt, 0.82, false);
+    return Array.isArray(res) ? res : (res.scenes || []);
+  };
+
+  let finalScenes = [];
+  if (isLong) {
+    // Multi-act sequential generation using the SAME Master Beat-Sheet so story NEVER repeats or drifts
+    const chunkCount = targetLines >= 50 ? 4 : 3;
+    const perChunk = Math.ceil(targetLines / chunkCount);
+    for (let c = 0; c < chunkCount; c++) {
+      const remaining = targetLines - finalScenes.length;
+      if (remaining <= 0) break;
+      const count = Math.min(perChunk, remaining);
+      const actLabel = c === 0
+        ? `Write Act 1 (Setup & Hook) ONLY. Do NOT finish the story.`
+        : (c === chunkCount - 1
+          ? `Write the Final Climax & Ending Punchline ONLY.`
+          : `Write Middle Act ${c + 1} (New twist & escalation, advancing the Master Story Outline).`);
+      setStatus(`✍️ [1/4 Writer] Writing Chapter ${c + 1}/${chunkCount} (${finalScenes.length + 1}-${finalScenes.length + count}/${targetLines} lines)...`);
+      const part = await writeBatch(count, actLabel, finalScenes);
+      finalScenes.push(...part);
+    }
+  } else {
+    setStatus(`✍️ [1/4 Writer] Writing ${targetLines}-line script with locked cast...`);
+    finalScenes = await writeBatch(targetLines, "Write the complete 3-Act story from start to killer climax.");
   }
 
-  const result = await callGeminiAgent(key, models, prompt, 0.88, true);
+  // Enforce allowedCast lock in post-processing
+  finalScenes = finalScenes.map(sc => {
+    const validSpeaker = allowedCast.includes(sc.char) ? sc.char : allowedCast[0];
+    let validCast = Array.isArray(sc.cast) ? sc.cast.filter(r => allowedCast.includes(r)) : [];
+    if (!validCast.includes(validSpeaker)) validCast.unshift(validSpeaker);
+    if (validCast.length < 2 && allowedCast.length >= 2) {
+      validCast.push(allowedCast.find(r => r !== validSpeaker));
+    }
+    return { ...sc, char: validSpeaker, cast: validCast };
+  });
+
   setCrewState("writer", "done");
-  return Array.isArray(result) ? result : (result.scenes || []);
+  return finalScenes;
 }
 
 // AGENT 2: DOP / MULTI-CAST CAMERAMAN + VFX DIRECTOR
@@ -801,6 +846,7 @@ function getCharacterPalette(char, loc = 'room') {
     mom:     { shirt: '#9d174d', collar: '#f59e0b', hair: '#1f1612', skin: '#f8d8c6', skinShadow: '#eabca4', pants: '#500724', tie: null, coat: false, vest: false },
     bhabhi:  { shirt: '#ddd6fe', collar: '#a78bfa', hair: '#1e1b18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#4c1d95', tie: null, coat: false, vest: false },
     gf:      { shirt: '#fecdd3', collar: '#fb7185', hair: '#3b2316', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#881337', tie: null, coat: false, vest: false },
+    gf2:     { shirt: '#e9d5ff', collar: '#c084fc', hair: '#1e1b18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#581c87', tie: null, coat: false, vest: false },
     sister:  { shirt: '#bae6fd', collar: '#38bdf8', hair: '#291d18', skin: '#fde6d8', skinShadow: '#f5ccb8', pants: '#0369a1', tie: null, coat: false, vest: false },
     npc:     { shirt: '#bbf7d0', collar: '#4ade80', hair: '#334155', skin: '#f9dcc4', skinShadow: '#ecc0a0', pants: '#14532d', tie: null, coat: false, vest: false }
   };
@@ -1107,6 +1153,22 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     ctx.fillStyle = isNight ? '#022c22' : '#a7f3d0';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
+
+    const storyCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
+    if (/chai|tapri|thela|stall|tea/.test(storyCtx)) {
+      const sx = W * 0.5 - 85, sy = floorY - 125;
+      ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
+      ctx.fillRect(sx + 10, sy - 70, 8, 70);
+      ctx.fillRect(sx + 152, sy - 70, 8, 70);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.roundRect(sx - 6, sy - 92, 182, 26, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fef08a'; ctx.font = '900 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CHAI TAPRI', sx + 85, sy - 74);
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath(); ctx.roundRect(sx, sy, 170, 125, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(sx + 35, sy - 24, 26, 24);
+    }
 
     const storyCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
     if (/chai|tapri|thela|stall|tea/.test(storyCtx)) {
@@ -2109,7 +2171,6 @@ function playAudioOnce(audioBuffer) {
 async function createBulletproofRecorder() {
   const startTime = performance.now();
 
-  // PATH A: Pure Hardware H.264 MP4 Encoder (Bypasses buggy MediaStreamTrackProcessor on Android!)
   if (typeof VideoEncoder !== 'undefined' && typeof Mp4Muxer !== 'undefined' && audioCtx) {
     try {
       const W = canvas.width % 2 === 0 ? canvas.width : canvas.width - 1;
@@ -2122,35 +2183,22 @@ async function createBulletproofRecorder() {
         video: { codec: 'avc', width: W, height: H },
         fastStart: 'in-memory'
       };
-      if (hasAudioEnc) {
-        muxerOpts.audio = { codec: 'aac', numberOfChannels: 1, sampleRate: sr };
-      }
+      if (hasAudioEnc) muxerOpts.audio = { codec: 'aac', numberOfChannels: 1, sampleRate: sr };
       const muxer = new Mp4Muxer.Muxer(muxerOpts);
 
       const vEncoder = new VideoEncoder({
         output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
         error: (e) => console.warn('VideoEncoder:', e)
       });
-      vEncoder.configure({
-        codec: 'avc1.42001f',
-        width: W,
-        height: H,
-        bitrate: 2_800_000,
-        framerate: 30
-      });
+      vEncoder.configure({ codec: 'avc1.42001f', width: W, height: H, bitrate: 2_800_000, framerate: 30 });
 
-      let aEncoder = null;
-      let pcmNode = null;
-      let audioTimestampUs = 0;
-
+      let aEncoder = null, pcmNode = null, audioTimestampUs = 0;
       if (hasAudioEnc) {
         aEncoder = new AudioEncoder({
           output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
           error: (e) => console.warn('AudioEncoder:', e)
         });
         aEncoder.configure({ codec: 'mp4a.40.2', numberOfChannels: 1, sampleRate: sr, bitrate: 128000 });
-
-        // Tap master audio directly via ScriptProcessor (100% supported on Android Chrome)
         pcmNode = audioCtx.createScriptProcessor(4096, 1, 1);
         const silentTap = audioCtx.createGain();
         silentTap.gain.value = 0;
@@ -2165,12 +2213,8 @@ async function createBulletproofRecorder() {
           const copy = new Float32Array(input.length);
           copy.set(input);
           const ad = new AudioData({
-            format: 'f32',
-            sampleRate: sr,
-            numberOfFrames: copy.length,
-            numberOfChannels: 1,
-            timestamp: audioTimestampUs,
-            data: copy
+            format: 'f32', sampleRate: sr, numberOfFrames: copy.length,
+            numberOfChannels: 1, timestamp: audioTimestampUs, data: copy
           });
           aEncoder.encode(ad);
           ad.close();
@@ -2183,10 +2227,7 @@ async function createBulletproofRecorder() {
       const frameDurationUs = Math.round(1_000_000 / fps);
       const timer = setInterval(() => {
         if (vEncoder.state !== 'configured' || vEncoder.encodeQueueSize > 8) return;
-        const vf = new VideoFrame(canvas, {
-          timestamp: frameIdx * frameDurationUs,
-          duration: frameDurationUs
-        });
+        const vf = new VideoFrame(canvas, { timestamp: frameIdx * frameDurationUs, duration: frameDurationUs });
         vEncoder.encode(vf, { keyFrame: frameIdx % 60 === 0 });
         vf.close();
         frameIdx++;
@@ -2201,19 +2242,14 @@ async function createBulletproofRecorder() {
           if (aEncoder) { await aEncoder.flush(); aEncoder.close(); }
           muxer.finalize();
           const secs = Math.max(1, Math.round((performance.now() - startTime) / 1000));
-          return {
-            blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }),
-            ext: 'mp4',
-            secs
-          };
+          return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', secs };
         }
       };
     } catch (err) {
-      console.warn('MP4 encoder error, falling back:', err);
+      console.warn('MP4 encoder fallback:', err);
     }
   }
 
-  // PATH B: Standard 30fps Stream Fallback (Never use captureStream(0) on Android!)
   const canvasStream = canvas.captureStream(30);
   const videoTrack = canvasStream.getVideoTracks()[0];
   const audioTracks = destNode ? destNode.stream.getAudioTracks() : [];
