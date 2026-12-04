@@ -1154,8 +1154,8 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = isNight ? '#022c22' : '#a7f3d0';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
 
-    const storyCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
-    if (/chai|tapri|thela|stall|tea/.test(storyCtx)) {
+    const parkCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
+    if (/chai|tapri|thela|stall|tea/.test(parkCtx)) {
       const sx = W * 0.5 - 85, sy = floorY - 125;
       ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
       ctx.fillRect(sx + 10, sy - 70, 8, 70);
