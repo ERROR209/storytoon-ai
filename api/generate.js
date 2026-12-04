@@ -1,39 +1,47 @@
-function safeParseJSON(str) {
-  const clean = str
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/,\s*([}\]])/g, '$1')
-    .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-  try { return JSON.parse(clean); } catch {}
-  // Salvage truncated JSON array if model hit output token limit
-  const firstArr = clean.indexOf('[');
-  if (firstArr !== -1) {
-    let sub = clean.slice(firstArr);
-    while (sub.lastIndexOf('}') > 0) {
-      sub = sub.slice(0, sub.lastIndexOf('}') + 1).replace(/,\s*$/, '');
-      try { return JSON.parse(sub + ']'); } catch {}
-      try { return JSON.parse(sub + ']}'); } catch {}
-      sub = sub.slice(0, -1);
+function safeParseJSON(raw) {
+  let clean = (raw || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+  try {
+    return JSON.parse(clean);
+  } catch (e) {
+    let repaired = '';
+    let inStr = false, esc = false;
+    const stack = [];
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      repaired += ch;
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (!inStr) {
+        if (ch === '{' || ch === '[') stack.push(ch);
+        else if (ch === '}' && stack[stack.length - 1] === '{') stack.pop();
+        else if (ch === ']' && stack[stack.length - 1] === '[') stack.pop();
+      }
     }
+    if (inStr) repaired += '"';
+    repaired = repaired.replace(/,\s*([}\]])?$/, '');
+    while (stack.length > 0) {
+      const open = stack.pop();
+      repaired += (open === '{') ? '}' : ']';
+    }
+    return JSON.parse(repaired);
   }
-  return JSON.parse(clean);
 }
 
-module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+
+  const { keys = [], sarvamKey = '', prompt = '', temp = 0.7, expectObj = false } = req.body || {};
+  if (!keys.length && !sarvamKey) {
+    return res.status(400).json({ error: 'Please provide at least one Gemini API Key or Sarvam AI Key.' });
+  }
+
+  const openCh = expectObj ? '{' : '[';
+  const closeCh = expectObj ? '}' : ']';
+  let lastErr = 'All keys exhausted';
 
   try {
-    const { action = 'text', geminiKey = '', sarvamKey = '', prompt = '', temp = 0.85, expectObject = false, payload = null } = req.body || {};
-    const keys = String(geminiKey).split(',').map(k => k.trim()).filter(Boolean);
-
-    // ACTION 1: Gemini Multi-Speaker TTS via Vercel US Server
-    if (action === 'tts') {
-      if (!keys.length) return res.status(400).json({ error: 'Missing Gemini API key' });
-      let lastErr = 'Gemini TTS failed';
-      const fastModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    const fastModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     for (const key of keys) {
       for (const model of fastModels) {
         try {
@@ -51,43 +59,51 @@ module.exports = async (req, res) => {
             })
           });
           const genData = await genRes.json();
-          if (!genRes.ok) { lastErr = genData.error?.message || `HTTP ${genRes.status}`; continue; }
+          if (!genRes.ok) {
+            lastErr = genData.error?.message || `HTTP ${genRes.status}`;
+            continue;
+          }
           const raw = genData.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
+          const sIdx = raw.indexOf(openCh);
+          const eIdx = raw.lastIndexOf(closeCh);
           if (sIdx !== -1) {
             const slice = (eIdx > sIdx) ? raw.slice(sIdx, eIdx + 1) : raw.slice(sIdx);
             return res.status(200).json({ result: safeParseJSON(slice), model });
           }
-        } catch (e) { lastErr = e.message; }
+        } catch (e) {
+          lastErr = e.message;
+        }
       }
     }
 
-    // Automatic Fallback to Sarvam-M if Sarvam Key is provided
-    if (sarvamKey && String(sarvamKey).trim()) {
+    // Fallback to Sarvam-M if Gemini keys fail
+    if (sarvamKey) {
       const sRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'api-subscription-key': String(sarvamKey).trim()
+          'api-subscription-key': sarvamKey
         },
         body: JSON.stringify({
-          model: 'sarvam-105b',
+          model: 'sarvam-m',
+          temperature: temp,
           messages: [
-            { role: 'system', content: 'Return strictly valid JSON only. No markdown fences or extra text.' },
+            { role: 'system', content: 'Return ONLY valid raw JSON. No markdown fences.' },
             { role: 'user', content: prompt }
-          ],
-          temperature: temp
+          ]
         })
       });
       const sData = await sRes.json();
       if (sRes.ok) {
         const raw = sData.choices?.[0]?.message?.content || '';
-        const sIdx = raw.indexOf(openCh), eIdx = raw.lastIndexOf(closeCh);
-        if (sIdx !== -1 && eIdx !== -1) {
-          return res.status(200).json({ result: safeParseJSON(raw.slice(sIdx, eIdx + 1)), model: 'sarvam-105b' });
+        const sIdx = raw.indexOf(openCh);
+        const eIdx = raw.lastIndexOf(closeCh);
+        if (sIdx !== -1) {
+          const slice = (eIdx > sIdx) ? raw.slice(sIdx, eIdx + 1) : raw.slice(sIdx);
+          return res.status(200).json({ result: safeParseJSON(slice), model: 'sarvam-m' });
         }
       } else {
-        lastErr += ` | Sarvam: ${sData.error?.message || sRes.status}`;
+        lastErr = sData.error?.message || lastErr;
       }
     }
 
@@ -95,4 +111,4 @@ module.exports = async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
-};
+}
