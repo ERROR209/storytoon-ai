@@ -1,4 +1,8 @@
-const APP_VERSION = 'v62.0';
+window.onerror = function(msg, src, line) {
+  const sb = document.getElementById('statusBar');
+  if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
+};
+const APP_VERSION = 'v62.1';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -260,120 +264,6 @@ function renderMicControls() {
         recordingSceneIdx = idx;
         renderMicControls();
 
-// =========================================================================
-// INDEXEDDB PROJECT DASHBOARD & STEP-BY-STEP CHECKPOINT ENGINE (v62.0)
-// =========================================================================
-let activeProjectId = null;
-let activeProjectAudioBlobs = []; // Stores already generated WAV/MP3 blobs per scene
-let dashboardTab = 'wip';
-let studioDB = null;
-
-function openStudioDB() {
-  return new Promise((resolve, reject) => {
-    if (studioDB) return resolve(studioDB);
-    const req = indexedDB.open('StoryToonStudioDB', 1);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains('projects')) {
-        db.createObjectStore('projects', { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = (e) => { studioDB = e.target.result; resolve(studioDB); };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function dbSaveProject(proj) {
-  const db = await openStudioDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', 'readwrite');
-    tx.objectStore('projects').put(proj);
-    tx.oncomplete = () => resolve(proj);
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-async function dbGetProject(id) {
-  const db = await openStudioDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', 'readonly');
-    const req = tx.objectStore('projects').get(id);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function dbGetAllProjects() {
-  const db = await openStudioDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', 'readonly');
-    const req = tx.objectStore('projects').getAll();
-    req.onsuccess = () => {
-      const list = (req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      resolve(list);
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function dbDeleteProject(id) {
-  const db = await openStudioDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', 'readwrite');
-    tx.objectStore('projects').delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-function audioBufferToWavBlob(buffer) {
-  const numCh = 1;
-  const sr = buffer.sampleRate || 24000;
-  const samples = buffer.getChannelData(0);
-  const dataLen = samples.length * 2;
-  const ab = new ArrayBuffer(44 + dataLen);
-  const view = new DataView(ab);
-  const wr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-  wr(0, 'RIFF'); view.setUint32(4, 36 + dataLen, true); wr(8, 'WAVE');
-  wr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, numCh, true);
-  view.setUint32(24, sr, true); view.setUint32(28, sr * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  wr(36, 'data'); view.setUint32(40, dataLen, true);
-  let offset = 44;
-  for (let i = 0; i < samples.length; i++, offset += 2) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-  }
-  return new Blob([ab], { type: 'audio/wav' });
-}
-
-async function saveCheckpoint(updates = {}) {
-  const creator = (document.getElementById('creatorNameInput')?.value || localStorage.getItem('st_creator_name') || 'Creator').trim();
-  if (!activeProjectId) activeProjectId = 'proj_' + Date.now();
-  const existing = (await dbGetProject(activeProjectId)) || {};
-  let currentScenes = existing.scenes || [];
-  try { currentScenes = JSON.parse(scriptEditor.value); } catch {}
-
-  const proj = {
-    id: activeProjectId,
-    creator,
-    title: (topicInput.value || existing.title || 'Untitled Story').trim().slice(0, 65),
-    topic: topicInput.value.trim(),
-    format: formatSelect.value,
-    episodeMode: episodeModeSelect.value,
-    tone: toneSelect.value,
-    voiceEngine: voiceEngineSelect.value,
-    scenes: currentScenes,
-    stage: updates.stage || existing.stage || 'draft', // 'writer' | 'director' | 'costume' | 'sound' | 'complete'
-    stepLabel: updates.stepLabel || existing.stepLabel || 'Script Ready',
-    audioBlobs: updates.audioBlobs !== undefined ? updates.audioBlobs : (existing.audioBlobs || []),
-    videoBlob: updates.videoBlob !== undefined ? updates.videoBlob : (existing.videoBlob || null),
-    videoExt: updates.videoExt || existing.videoExt || 'mp4',
-    videoSecs: updates.videoSecs || existing.videoSecs || 0,
-    status: updates.status || existing.status || 'wip', // 'wip' | 'complete'
-    updatedAt: Date.now()
-  };
-  await dbSaveProject(proj);
-  await refreshDashboardUI();
   return proj;
 }
 
@@ -2798,3 +2688,117 @@ document.getElementById('previewOnlyBtn').onclick = async () => {
 };
 
 renderMicControls();
+// =========================================================================
+// INDEXEDDB PROJECT DASHBOARD & STEP-BY-STEP CHECKPOINT ENGINE (v62.0)
+// =========================================================================
+let activeProjectId = null;
+let activeProjectAudioBlobs = []; // Stores already generated WAV/MP3 blobs per scene
+let dashboardTab = 'wip';
+let studioDB = null;
+
+function openStudioDB() {
+  return new Promise((resolve, reject) => {
+    if (studioDB) return resolve(studioDB);
+    const req = indexedDB.open('StoryToonStudioDB', 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('projects')) {
+        db.createObjectStore('projects', { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = (e) => { studioDB = e.target.result; resolve(studioDB); };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbSaveProject(proj) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.objectStore('projects').put(proj);
+    tx.oncomplete = () => resolve(proj);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dbGetProject(id) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readonly');
+    const req = tx.objectStore('projects').get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbGetAllProjects() {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readonly');
+    const req = tx.objectStore('projects').getAll();
+    req.onsuccess = () => {
+      const list = (req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      resolve(list);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbDeleteProject(id) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.objectStore('projects').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function audioBufferToWavBlob(buffer) {
+  const numCh = 1;
+  const sr = buffer.sampleRate || 24000;
+  const samples = buffer.getChannelData(0);
+  const dataLen = samples.length * 2;
+  const ab = new ArrayBuffer(44 + dataLen);
+  const view = new DataView(ab);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, 'RIFF'); view.setUint32(4, 36 + dataLen, true); wr(8, 'WAVE');
+  wr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, numCh, true);
+  view.setUint32(24, sr, true); view.setUint32(28, sr * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  wr(36, 'data'); view.setUint32(40, dataLen, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+async function saveCheckpoint(updates = {}) {
+  const creator = (document.getElementById('creatorNameInput')?.value || localStorage.getItem('st_creator_name') || 'Creator').trim();
+  if (!activeProjectId) activeProjectId = 'proj_' + Date.now();
+  const existing = (await dbGetProject(activeProjectId)) || {};
+  let currentScenes = existing.scenes || [];
+  try { currentScenes = JSON.parse(scriptEditor.value); } catch {}
+
+  const proj = {
+    id: activeProjectId,
+    creator,
+    title: (topicInput.value || existing.title || 'Untitled Story').trim().slice(0, 65),
+    topic: topicInput.value.trim(),
+    format: formatSelect.value,
+    episodeMode: episodeModeSelect.value,
+    tone: toneSelect.value,
+    voiceEngine: voiceEngineSelect.value,
+    scenes: currentScenes,
+    stage: updates.stage || existing.stage || 'draft', // 'writer' | 'director' | 'costume' | 'sound' | 'complete'
+    stepLabel: updates.stepLabel || existing.stepLabel || 'Script Ready',
+    audioBlobs: updates.audioBlobs !== undefined ? updates.audioBlobs : (existing.audioBlobs || []),
+    videoBlob: updates.videoBlob !== undefined ? updates.videoBlob : (existing.videoBlob || null),
+    videoExt: updates.videoExt || existing.videoExt || 'mp4',
+    videoSecs: updates.videoSecs || existing.videoSecs || 0,
+    status: updates.status || existing.status || 'wip', // 'wip' | 'complete'
+    updatedAt: Date.now()
+  };
+  await dbSaveProject(proj);
+  await refreshDashboardUI();
