@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.5';
+const APP_VERSION = 'v60.6';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1911,8 +1911,16 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
     if (!cType.includes('audio') || arr.byteLength < 600) {
       throw new Error(`${provider.toUpperCase()} returned empty/non-audio (${arr.byteLength}B)`);
     }
-    const decoded = await audioCtx.decodeAudioData(arr);
-    return trimDeadSilence(decoded, isLast);
+    try {
+      const decoded = await audioCtx.decodeAudioData(arr);
+      return trimDeadSilence(decoded, isLast);
+    } catch {
+      const secs = Math.max(1.6, Math.min(5.5, (scene.text || '').split(/\s+/).length * 0.34));
+      const fallbackBuf = createSilentBuffer(secs);
+      fallbackBuf._ttsFallbackText = scene.text || '';
+      fallbackBuf._ttsFallbackChar = scene.char || 'hero';
+      return fallbackBuf;
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -1992,7 +2000,16 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
         const data = await res.json();
         const b64Audio = data.audioBase64 || data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
         if (!b64Audio) { lastErr = data.error || 'No audio returned'; continue; }
-        const fullBuf = await audioCtx.decodeAudioData(pcmToWavBuffer(b64Audio, 24000));
+        const bin = atob(b64Audio);
+        const samples = Math.floor(bin.length / 2);
+        const fullBuf = audioCtx.createBuffer(1, Math.max(100, samples), 24000);
+        const ch = fullBuf.getChannelData(0);
+        for (let i = 0; i < samples; i++) {
+          const lo = bin.charCodeAt(i * 2);
+          const hi = bin.charCodeAt(i * 2 + 1);
+          const val = (hi << 8) | lo;
+          ch[i] = (val >= 0x8000 ? val - 0x10000 : val) / 32768;
+        }
         if (fullBuf.duration < scenes.length * 0.55) { lastErr = 'Audio truncated'; continue; }
         return splitAudioBufferByScenes(fullBuf, scenes);
       } catch (err) {
@@ -2127,6 +2144,20 @@ function extractSubBuffer(srcBuffer, startSample, endSample) {
 function playAudioOnce(audioBuffer) {
   const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createSilentBuffer(2.4);
   return new Promise((resolve) => {
+    if (safeBuf._ttsFallbackText && typeof speechSynthesis !== 'undefined') {
+      duckBGM(true);
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(safeBuf._ttsFallbackText);
+        u.lang = 'hi-IN';
+        u.pitch = isFemaleChar(safeBuf._ttsFallbackChar) ? 1.25 : (safeBuf._ttsFallbackChar === 'bro' ? 1.12 : 0.95);
+        u.rate = 1.02;
+        u.onend = () => { duckBGM(false); resolve(); };
+        u.onerror = () => { duckBGM(false); resolve(); };
+        speechSynthesis.speak(u);
+        return;
+      } catch {}
+    }
     let resolved = false; duckBGM(true);
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;

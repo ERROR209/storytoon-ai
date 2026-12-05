@@ -93,7 +93,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
   const attempts = [
     {
       model: 'bulbul:v3',
-      inputs: [spokenText],
+      text: spokenText,
       target_language_code: 'hi-IN',
       speaker: v3Speaker,
       pace,
