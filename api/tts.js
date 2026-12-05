@@ -93,7 +93,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
   const attempts = [
     {
       model: 'bulbul:v3',
-      text: spokenText,
+      inputs: [spokenText],
       target_language_code: 'hi-IN',
       speaker: v3Speaker,
       pace,
@@ -114,7 +114,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
 
   for (const body of attempts) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const timer = setTimeout(() => ctrl.abort(), 14000);
     try {
       const res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
@@ -124,7 +124,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        lastErr = data.error?.message || data.detail || `Sarvam HTTP ${res.status}`;
+        lastErr = data.error?.message || data.detail || data.message || `Sarvam HTTP ${res.status}`;
         continue;
       }
       const b64 = data.audios && data.audios[0];

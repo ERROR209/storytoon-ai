@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.4';
+const APP_VERSION = 'v60.5';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1901,8 +1901,16 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
         sarvamKey: sKey
       })
     });
-    if (!res.ok) throw new Error(`${provider.toUpperCase()} TTS HTTP ${res.status}`);
+    if (!res.ok) {
+      let msg = `${provider.toUpperCase()} TTS HTTP ${res.status}`;
+      try { const j = await res.json(); if (j.error) msg = j.error; } catch {}
+      throw new Error(msg);
+    }
+    const cType = res.headers.get('content-type') || '';
     const arr = await res.arrayBuffer();
+    if (!cType.includes('audio') || arr.byteLength < 600) {
+      throw new Error(`${provider.toUpperCase()} returned empty/non-audio (${arr.byteLength}B)`);
+    }
     const decoded = await audioCtx.decodeAudioData(arr);
     return trimDeadSilence(decoded, isLast);
   } finally {
