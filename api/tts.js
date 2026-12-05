@@ -79,75 +79,63 @@ async function synthesizeGoogleHindiMirror(text) {
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '', ttsHindi = '') {
   if (!sarvamKey) throw new Error('Missing Sarvam API key');
 
-  // Distinct character casting so Mom, GF, Hero, Bro & Villain sound completely different
-  const v3Profiles = {
-    hero:    { speaker: 'shubh',  pace: 1.03, temp: 0.65 },
-    bro:     { speaker: 'aditya', pace: 1.10, temp: 0.72 },
-    villain: { speaker: 'rahul',  pace: 0.94, temp: 0.62 },
-    npc:     { speaker: 'amit',   pace: 1.00, temp: 0.60 },
-    gf:      { speaker: 'priya',  pace: 1.06, temp: 0.70 },
-    gf2:     { speaker: 'anushka', pace: 1.08, temp: 0.72 },
-    sister:  { speaker: 'neha',   pace: 1.11, temp: 0.72 },
-    mom:     { speaker: 'pooja',  pace: 0.92, temp: 0.64 },
-    bhabhi:  { speaker: 'kavya',  pace: 0.98, temp: 0.68 }
-  };
-  const v2Speakers = { hero: 'abhilash', bro: 'karun', villain: 'hitesh', npc: 'abhilash', gf: 'anushka', sister: 'vidya', mom: 'manisha', bhabhi: 'manisha' };
+  const fem = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'].includes(char);
+  const v3Speaker = fem ? (char === 'mom' ? 'pooja' : (char === 'sister' ? 'neha' : 'priya')) : (char === 'bro' ? 'aditya' : (char === 'villain' ? 'rahul' : 'shubh'));
+  const v2Speaker = fem ? (char === 'mom' || char === 'bhabhi' ? 'manisha' : 'anushka') : (char === 'bro' ? 'karun' : (char === 'villain' ? 'hitesh' : 'abhilash'));
 
-  const prof = v3Profiles[char] || v3Profiles.hero;
-  let pace = prof.pace;
-  let temperature = prof.temp;
+  let pace = char === 'bro' || char === 'sister' ? 1.08 : (char === 'villain' || char === 'mom' ? 0.94 : 1.02);
+  if (emotion === 'angry') pace = Math.min(1.2, pace + 0.08);
+  else if (emotion === 'crying') pace = Math.max(0.85, pace - 0.1);
 
-  if (emotion === 'angry') { pace = Math.min(1.22, pace + 0.09); temperature = 0.78; }
-  else if (emotion === 'shocked' || emotion === 'sweat') { pace = Math.min(1.20, pace + 0.07); temperature = 0.75; }
-  else if (emotion === 'crying') { pace = Math.max(0.84, pace - 0.10); temperature = 0.60; }
-  else if (emotion === 'smug') { pace = Math.max(0.90, pace - 0.03); temperature = 0.74; }
+  const spokenText = ((ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : formatTextForSarvam(text, emotion)).slice(0, 480);
+  let lastErr = 'Sarvam TTS failed';
 
-  // Prefer Devanagari Hindi script if Writer supplied it for native accent, else tuned phonetic Hinglish
-  const spokenText = (ttsHindi && ttsHindi.trim())
-    ? ttsHindi.trim()
-    : formatTextForSarvam(text, emotion);
+  const attempts = [
+    {
+      model: 'bulbul:v3',
+      text: spokenText,
+      target_language_code: 'hi-IN',
+      speaker: v3Speaker,
+      pace,
+      speech_sample_rate: 24000,
+      enable_preprocessing: true
+    },
+    {
+      model: 'bulbul:v2',
+      inputs: [spokenText],
+      target_language_code: 'hi-IN',
+      speaker: v2Speaker,
+      pace,
+      loudness: 1.25,
+      speech_sample_rate: 24000,
+      enable_preprocessing: true
+    }
+  ];
 
-  for (const model of ['bulbul:v3', 'bulbul:v2']) {
+  for (const body of attempts) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const body = model === 'bulbul:v3'
-        ? {
-            text: spokenText,
-            target_language_code: 'hi-IN',
-            speaker: prof.speaker,
-            pace,
-            temperature,
-            speech_sample_rate: 24000,
-            enable_preprocessing: true,
-            model: 'bulbul:v3'
-          }
-        : {
-            inputs: [spokenText],
-            target_language_code: 'hi-IN',
-            speaker: v2Speakers[char] || 'abhilash',
-            pace,
-            loudness: 1.25,
-            speech_sample_rate: 24000,
-            enable_preprocessing: true,
-            model: 'bulbul:v2'
-          };
-
       const res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
         signal: ctrl.signal,
         body: JSON.stringify(body)
       });
-      if (!res.ok) continue;
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        lastErr = data.error?.message || data.detail || `Sarvam HTTP ${res.status}`;
+        continue;
+      }
       const b64 = data.audios && data.audios[0];
       if (b64) return { buffer: Buffer.from(b64, 'base64'), mime: 'audio/wav' };
+    } catch (e) {
+      lastErr = e.message;
     } finally {
       clearTimeout(timer);
     }
   }
-  throw new Error('Sarvam API key invalid or quota exhausted');
+  throw new Error(lastErr);
 }
 
 module.exports = async (req, res) => {

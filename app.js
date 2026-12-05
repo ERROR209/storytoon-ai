@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.3';
+const APP_VERSION = 'v60.4';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1927,10 +1927,7 @@ async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = 
 }
 
 function mapCharToGeminiActor(char) {
-  if (isFemaleChar(char)) return 'FemaleActor';
-  if (char === 'bro') return 'BroActor';
-  if (char === 'villain') return 'BossActor';
-  return 'HeroActor';
+  return isFemaleChar(char) ? 'FemaleActor' : 'MaleActor';
 }
 
 async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
@@ -1968,9 +1965,7 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
                 speechConfig: {
                   multiSpeakerVoiceConfig: {
                     speakerVoiceConfigs: [
-                      { speaker: "HeroActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
-                      { speaker: "BroActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Fenrir" } } },
-                      { speaker: "BossActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } },
+                      { speaker: "MaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
                       { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
                     ]
                   }
