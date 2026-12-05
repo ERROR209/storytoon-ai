@@ -1,20 +1,19 @@
 const { Communicate } = require('edge-tts-universal');
 
 function polishDesiPhonetics(text) {
-  return String(text || "")
-    .replace(/[^\x00-\x7F]/g, " ")
-    .replace(/\bsannata\b/gi, "sannaata")
-    .replace(/\bkhandan\b/gi, "khaandaan")
-    .replace(/\btune\b/gi, "toone")
-    .replace(/\bshana\b/gi, "shaana")
-    .replace(/\bdhajjiyan\b/gi, "dhajjiyaan")
-    .replace(/\s+/g, " ")
+  return String(text || '')
+    .replace(/[^\x00-\x7F]/g, ' ')
+    .replace(/\bsannata\b/gi, 'sannaata')
+    .replace(/\bkhandan\b/gi, 'khaandaan')
+    .replace(/\btune\b/gi, 'toone')
+    .replace(/\bshana\b/gi, 'shaana')
+    .replace(/\bdhajjiyan\b/gi, 'dhajjiyaan')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
 function formatTextForSarvam(rawText, emotion = 'normal') {
   let t = polishDesiPhonetics(rawText) || 'Haan bhai';
-  // Add natural breathing & dramatic pauses so Sarvam doesn't rush sentences
   t = t
     .replace(/\s+(lekin|par|magar|tabhi|achanak|aur)\s+/gi, '... $1 ')
     .replace(/,\s*/g, ', ')
@@ -73,7 +72,7 @@ async function synthesizeGoogleHindiMirror(text) {
       if (buf.length > 400) return buf;
     } catch {}
   }
-  throw new Error('All free Hindi TTS mirrors blocked on this IP');
+  throw new Error('Free Hindi TTS mirrors unavailable');
 }
 
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '', ttsHindi = '') {
@@ -162,14 +161,6 @@ module.exports = async (req, res) => {
       res.setHeader('Content-Type', 'audio/mpeg');
       return res.status(200).send(buf);
     } catch {}
-
-    if (sarvamKey && sarvamKey.trim()) {
-      try {
-        const out = await synthesizeSarvamTTS(text.trim(), char, emotion, sarvamKey.trim(), ttsHindi);
-        res.setHeader('Content-Type', out.mime);
-        return res.status(200).send(out.buffer);
-      } catch {}
-    }
 
     const gBuf = await synthesizeGoogleHindiMirror(cleaned);
     res.setHeader('Content-Type', 'audio/mpeg');

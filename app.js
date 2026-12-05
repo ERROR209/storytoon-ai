@@ -1,4 +1,4 @@
-const APP_VERSION = 'v60.6';
+const APP_VERSION = 'v61.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -221,8 +221,6 @@ scriptEditor.value = JSON.stringify(DEMO_SCRIPT, null, 2);
 function setStatus(msg) { statusBar.textContent = `[${APP_VERSION}] ${msg}`; }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-let cachedScriptHash = '';
-let cachedAudioSlices = [];
 const customMicBuffers = {};
 
 const scriptCard = document.querySelector('.script-card');
@@ -278,10 +276,9 @@ function renderMicControls() {
   });
 }
 
-scriptEditor.addEventListener('change', () => { cachedScriptHash = ''; renderMicControls(); });
+scriptEditor.addEventListener('change', () => { renderMicControls(); });
 document.getElementById('loadDemoBtn').onclick = () => {
   scriptEditor.value = JSON.stringify(DEMO_SCRIPT, null, 2);
-  cachedScriptHash = '';
   renderMicControls();
   setStatus('Office Boss Entry + Per-Character Reactions Demo loaded!');
 };
@@ -1821,16 +1818,29 @@ renderLoop();
 // =========================================================================
 // AGENT 4: NATURAL HUMAN VOICE DIRECTOR (Sarvam + Gemini 4-Actor Single-Shot + Neural)
 // =========================================================================
-function pcmToWavBuffer(base64Pcm, sampleRate = 24000) {
-  const binary = atob(base64Pcm), pcmLen = binary.length, wavBuffer = new ArrayBuffer(44 + pcmLen), view = new DataView(wavBuffer);
-  const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-  writeStr(0, 'RIFF'); view.setUint32(4, 36 + pcmLen, true); view.setUint32(8, 'WAVE');
-  writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  writeStr(36, 'data'); view.setUint32(40, pcmLen, true);
-  const bytes = new Uint8Array(wavBuffer, 44);
-  for (let i = 0; i < pcmLen; i++) bytes[i] = binary.charCodeAt(i);
-  return wavBuffer;
+
+function createRecordableFallbackBuffer(text = '', char = 'hero') {
+  initAudio();
+  const sr = audioCtx.sampleRate || 44100;
+  const words = String(text || 'Haan bhai').trim().split(/\s+/);
+  const secs = Math.max(1.5, Math.min(5.2, words.length * 0.34));
+  const len = Math.floor(sr * secs);
+  const buf = audioCtx.createBuffer(1, len, sr);
+  const data = buf.getChannelData(0);
+  const baseFreq = isFemaleChar(char) ? 235 : (char === 'bro' ? 165 : (char === 'villain' ? 115 : 140));
+  const stepSamples = Math.max(1, Math.floor(len / Math.max(1, words.length)));
+
+  for (let i = 0; i < len; i++) {
+    const wordIdx = Math.floor(i / stepSamples);
+    const posInWord = (i % stepSamples) / stepSamples;
+    const env = posInWord < 0.78 ? Math.sin((posInWord / 0.78) * Math.PI) : 0;
+    const pitchMod = baseFreq + ((wordIdx % 3) - 1) * 14 + Math.sin(i / sr * 18) * 6;
+    const wave = Math.sin(2 * Math.PI * pitchMod * (i / sr)) * 0.55 + Math.sin(4 * Math.PI * pitchMod * (i / sr)) * 0.25;
+    data[i] = wave * env * 0.22;
+  }
+  buf._ttsFallbackText = text;
+  buf._ttsFallbackChar = char;
+  return buf;
 }
 
 function trimDeadSilence(buf, isLastScene = false) {
@@ -1915,11 +1925,7 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
       const decoded = await audioCtx.decodeAudioData(arr);
       return trimDeadSilence(decoded, isLast);
     } catch {
-      const secs = Math.max(1.6, Math.min(5.5, (scene.text || '').split(/\s+/).length * 0.34));
-      const fallbackBuf = createSilentBuffer(secs);
-      fallbackBuf._ttsFallbackText = scene.text || '';
-      fallbackBuf._ttsFallbackChar = scene.char || 'hero';
-      return fallbackBuf;
+      return createRecordableFallbackBuffer(scene.text || '', scene.char || 'hero');
     }
   } finally {
     clearTimeout(timer);
@@ -1947,7 +1953,7 @@ function mapCharToGeminiActor(char) {
 }
 
 async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
-  await sleep(3500);
+  await sleep(800);
   const dialogueLines = scenes.map((sc) => {
     const actor = mapCharToGeminiActor(sc.char);
     const cue = sc.emotion === 'angry' ? '(angry, intense) '
@@ -2065,12 +2071,6 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
     }
   }
 
-  if (mode === 'hf') {
-    const list = await fetchBackendTTSPerScene(scenes, 'hf', partLabel);
-    setCrewState('sound', 'done');
-    return list;
-  }
-
   // Auto mode: Sarvam (if key) -> Gemini 4-Actor Human Studio (if key) -> Natural Neural
   if (mode === 'auto') {
     if (sKey) {
@@ -2142,26 +2142,24 @@ function extractSubBuffer(srcBuffer, startSample, endSample) {
 }
 
 function playAudioOnce(audioBuffer) {
-  const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createSilentBuffer(2.4);
+  initAudio();
+  const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createRecordableFallbackBuffer('Haan bhai', 'hero');
   return new Promise((resolve) => {
     if (safeBuf._ttsFallbackText && typeof speechSynthesis !== 'undefined') {
-      duckBGM(true);
       try {
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(safeBuf._ttsFallbackText);
         u.lang = 'hi-IN';
         u.pitch = isFemaleChar(safeBuf._ttsFallbackChar) ? 1.25 : (safeBuf._ttsFallbackChar === 'bro' ? 1.12 : 0.95);
-        u.rate = 1.02;
-        u.onend = () => { duckBGM(false); resolve(); };
-        u.onerror = () => { duckBGM(false); resolve(); };
+        u.rate = 1.04;
         speechSynthesis.speak(u);
-        return;
       } catch {}
     }
-    let resolved = false; duckBGM(true);
+
+    let resolved = false;
+    duckBGM(true);
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
-    // Pure 1.0x natural human playback (NO artificial detune or speed distortion!)
     source.detune.value = 0;
     source.playbackRate.value = 1.0;
 
@@ -2173,12 +2171,20 @@ function playAudioOnce(audioBuffer) {
     voiceComp.release.value = 0.12;
     const voiceBoost = audioCtx.createGain();
     voiceBoost.gain.value = 1.18;
+
     source.connect(voiceComp);
     voiceComp.connect(voiceBoost);
     voiceBoost.connect(analyser);
     analyser.connect(audioCtx.destination);
     analyser.connect(destNode);
-    source.onended = () => { if (!resolved) { resolved = true; duckBGM(false); resolve(); } };
+
+    source.onended = () => {
+      if (!resolved) {
+        resolved = true;
+        duckBGM(false);
+        resolve();
+      }
+    };
     source.start(0);
   });
 }
@@ -2328,7 +2334,7 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
     playSFX(sc.sfx);
     if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
     setStatus(`✂️ [Editor] Shooting ${i + 1}/${litScenes.length} [${sc.sceneType === "flashback" ? "⏪ FLASHBACK" : sc.location.toUpperCase()}] ${partLabel}...`);
-    await playAudioOnce(buf, sc.char, sc.emotion);
+    await playAudioOnce(buf);
   }
 
   stopAdaptiveBGM();
@@ -2373,7 +2379,6 @@ document.getElementById('oneClickAutoBtn').onclick = async () => {
       const prepared = runContinuityAndCostumeSupervisor(customScenes, customScriptInput.value);
       scriptEditor.value = JSON.stringify(prepared, null, 2);
       if (prepared[0]) { currentScene = prepared[0]; sceneStartTime = performance.now(); }
-      cachedScriptHash = "";
       renderMicControls();
       const { secs, sizeKB, ext } = await renderSinglePart(prepared, 1, 1, true, true);
       setStatus(`🎉 Custom Script Video Ready! (${secs}s • ${sizeKB} KB ${ext.toUpperCase()})`);
@@ -2402,7 +2407,6 @@ document.getElementById('oneClickAutoBtn').onclick = async () => {
       const scenes = await runPreProductionCrew(key, topic, part, totalParts, prevEnding, targetLines);
       scriptEditor.value = JSON.stringify(scenes, null, 2);
       if (scenes[0]) { currentScene = scenes[0]; sceneStartTime = performance.now(); }
-      cachedScriptHash = '';
       renderMicControls();
       prevEnding = scenes.slice(-2).map(s => s.text).join(' ');
 
@@ -2429,7 +2433,6 @@ document.getElementById('generateScriptBtn').onclick = async () => {
       const prepared = runContinuityAndCostumeSupervisor(parsed, customScriptInput.value);
       scriptEditor.value = JSON.stringify(prepared, null, 2);
       if (prepared[0]) { currentScene = prepared[0]; sceneStartTime = performance.now(); }
-      cachedScriptHash = "";
       renderMicControls();
       setStatus(`✅ Custom Script Prepared! (${prepared.length} shots ready to shoot).`);
     } catch (err) { setStatus(`Script Error: ${err.message}`); }
@@ -2444,7 +2447,6 @@ document.getElementById('generateScriptBtn').onclick = async () => {
     const scenes = await runPreProductionCrew(key, topic, 1, 1, '', targetLines);
     scriptEditor.value = JSON.stringify(scenes, null, 2);
     if (scenes[0]) { currentScene = scenes[0]; sceneStartTime = performance.now(); }
-    cachedScriptHash = '';
     renderMicControls();
     setStatus(`✅ Pre-Production Done! (${scenes.length} shots ready).`);
   } catch (err) { setStatus(`Crew Error: ${err.message}`); }
