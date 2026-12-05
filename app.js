@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.1';
+const APP_VERSION = 'v62.3';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -263,158 +263,6 @@ function renderMicControls() {
         activeMediaRecorder = new MediaRecorder(stream);
         recordingSceneIdx = idx;
         renderMicControls();
-
-  return proj;
-}
-
-async function refreshDashboardUI() {
-  const listBox = document.getElementById('projectListBox');
-  if (!listBox) return;
-  const all = await dbGetAllProjects();
-  const wipList = all.filter(p => p.status !== 'complete');
-  const doneList = all.filter(p => p.status === 'complete');
-
-  const wipEl = document.getElementById('wipCount');
-  const doneEl = document.getElementById('doneCount');
-  if (wipEl) wipEl.textContent = wipList.length;
-  if (doneEl) doneEl.textContent = doneList.length;
-
-  const items = dashboardTab === 'complete' ? doneList : wipList;
-  if (items.length === 0) {
-    listBox.innerHTML = `<div style="font-size:0.75rem;color:#64748b;text-align:center;padding:12px;">${dashboardTab === 'complete' ? 'Abhi koi complete video nahi hai.' : 'Koi adhura project nahi hai. Naya topic likhkar Action dabao!'}</div>`;
-    return;
-  }
-
-  listBox.innerHTML = '';
-  items.forEach(p => {
-    const row = document.createElement('div');
-    row.className = 'proj-item';
-    const savedVoices = Array.isArray(p.audioBlobs) ? p.audioBlobs.filter(Boolean).length : 0;
-    const totalLines = Array.isArray(p.scenes) ? p.scenes.length : 0;
-    const timeStr = new Date(p.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    const meta = document.createElement('div');
-    meta.className = 'proj-meta';
-    meta.innerHTML = `
-      <div class="proj-title">${p.title || 'Untitled Story'}</div>
-      <div class="proj-sub">${timeStr} • ${totalLines} Scenes • ${savedVoices}/${totalLines} Voices Saved</div>
-      <span class="proj-badge ${p.status === 'complete' ? 'done' : 'wip'}">${p.status === 'complete' ? '✅ Complete (' + (p.videoSecs || 0) + 's)' : '⏸ Atka Hua: ' + (p.stepLabel || p.stage)}</span>
-    `;
-
-    const acts = document.createElement('div');
-    acts.className = 'proj-actions';
-
-    if (p.status === 'complete' && p.videoBlob) {
-      const dlBtn = document.createElement('button');
-      dlBtn.className = 'btn tiny';
-      dlBtn.style.cssText = 'background:#10b981;color:#fff;';
-      dlBtn.textContent = '⬇ Download';
-      dlBtn.onclick = () => {
-        const url = URL.createObjectURL(p.videoBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `storytoon_${p.id}.${p.videoExt || 'mp4'}`;
-        a.click();
-        setStatus(`⬇ Downloading "${p.title}"...`);
-      };
-      acts.appendChild(dlBtn);
-    }
-
-    const editBtn = document.createElement('button');
-    editBtn.className = 'btn tiny';
-    editBtn.style.cssText = 'background:#2563eb;color:#fff;';
-    editBtn.textContent = p.status === 'complete' ? '✏️ Edit' : '▶ Edit / Continue';
-    editBtn.onclick = () => loadAndResumeProject(p.id);
-    acts.appendChild(editBtn);
-
-    const delBtn = document.createElement('button');
-    delBtn.className = 'btn tiny';
-    delBtn.style.cssText = 'background:#334155;color:#f87171;';
-    delBtn.textContent = '🗑';
-    delBtn.onclick = async () => { await dbDeleteProject(p.id); refreshDashboardUI(); };
-    acts.appendChild(delBtn);
-
-    row.appendChild(meta);
-    row.appendChild(acts);
-    listBox.appendChild(row);
-  });
-}
-
-async function loadAndResumeProject(id) {
-  const p = await dbGetProject(id);
-  if (!p) return setStatus('Project not found!');
-  activeProjectId = p.id;
-  topicInput.value = p.topic || p.title || '';
-  if (p.format) { formatSelect.value = p.format; applyFormat(); }
-  if (p.episodeMode) episodeModeSelect.value = p.episodeMode;
-  if (p.tone) toneSelect.value = p.tone;
-  if (p.voiceEngine) voiceEngineSelect.value = p.voiceEngine;
-
-  activeProjectAudioBlobs = Array.isArray(p.audioBlobs) ? [...p.audioBlobs] : [];
-  if (Array.isArray(p.scenes) && p.scenes.length > 0) {
-    scriptEditor.value = JSON.stringify(p.scenes, null, 2);
-    currentScene = p.scenes[0];
-    sceneStartTime = performance.now();
-    renderMicControls();
-  }
-
-  setCrewState('reset');
-  if (['writer', 'director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('writer', 'done');
-  if (['director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('director', 'done');
-  if (['costume', 'sound', 'complete'].includes(p.stage)) setCrewState('light', 'done');
-  if (p.stage === 'complete') { setCrewState('sound', 'done'); setCrewState('editor', 'done'); }
-
-  const savedVoices = activeProjectAudioBlobs.filter(Boolean).length;
-  const totalLines = (p.scenes || []).length;
-
-  // Scroll down to Studio controls
-  document.querySelector('.control-card')?.scrollIntoView({ behavior: 'smooth' });
-
-  if (totalLines > 0 && ['costume', 'sound', 'complete'].includes(p.stage)) {
-    setStatus(`📂 Loaded "${p.title}"! ${savedVoices}/${totalLines} voices pehle se saved hain — "Shoot & Export Current" dabao wahin se continue karne ke liye!`);
-  } else if (totalLines > 0 && p.stage === 'writer') {
-    setStatus(`📂 Loaded "${p.title}" (Writer Done)! Ab DOP/Set/Sound aage chalane ke liye "Shoot & Export Current" ya "Action!" dabao.`);
-  } else {
-    setStatus(`📂 Loaded "${p.title}"! Ab "Action!" dabao.`);
-  }
-}
-
-// Wire Creator Name & Dashboard Tabs
-const creatorInput = document.getElementById('creatorNameInput');
-if (creatorInput) {
-  creatorInput.value = localStorage.getItem('st_creator_name') || '';
-  creatorInput.addEventListener('change', () => {
-    localStorage.setItem('st_creator_name', creatorInput.value.trim());
-  });
-}
-const tabWipBtn = document.getElementById('tabWipBtn');
-const tabDoneBtn = document.getElementById('tabDoneBtn');
-if (tabWipBtn && tabDoneBtn) {
-  tabWipBtn.onclick = () => {
-    dashboardTab = 'wip';
-    tabWipBtn.classList.add('active');
-    tabDoneBtn.classList.remove('active');
-    refreshDashboardUI();
-  };
-  tabDoneBtn.onclick = () => {
-    dashboardTab = 'complete';
-    tabDoneBtn.classList.add('active');
-    tabWipBtn.classList.remove('active');
-    refreshDashboardUI();
-  };
-}
-const newProjBtn = document.getElementById('newProjectBtn');
-if (newProjBtn) {
-  newProjBtn.onclick = () => {
-    activeProjectId = 'proj_' + Date.now();
-    activeProjectAudioBlobs = [];
-    topicInput.value = '';
-    setCrewState('reset');
-    setStatus('🆕 Naya Project shuru! Topic likho aur Action dabao.');
-  };
-}
-
-refreshDashboardUI();
         setStatus(`🎙️ Dubbing Scene ${idx + 1}...`);
         activeMediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
         activeMediaRecorder.onstop = async () => {
@@ -2791,14 +2639,163 @@ async function saveCheckpoint(updates = {}) {
     tone: toneSelect.value,
     voiceEngine: voiceEngineSelect.value,
     scenes: currentScenes,
-    stage: updates.stage || existing.stage || 'draft', // 'writer' | 'director' | 'costume' | 'sound' | 'complete'
+    stage: updates.stage || existing.stage || 'draft',
     stepLabel: updates.stepLabel || existing.stepLabel || 'Script Ready',
     audioBlobs: updates.audioBlobs !== undefined ? updates.audioBlobs : (existing.audioBlobs || []),
     videoBlob: updates.videoBlob !== undefined ? updates.videoBlob : (existing.videoBlob || null),
     videoExt: updates.videoExt || existing.videoExt || 'mp4',
     videoSecs: updates.videoSecs || existing.videoSecs || 0,
-    status: updates.status || existing.status || 'wip', // 'wip' | 'complete'
+    status: updates.status || existing.status || 'wip',
     updatedAt: Date.now()
   };
   await dbSaveProject(proj);
   await refreshDashboardUI();
+  return proj;
+}
+
+async function refreshDashboardUI() {
+  const listBox = document.getElementById('projectListBox');
+  if (!listBox) return;
+  const all = await dbGetAllProjects();
+  const wipList = all.filter(p => p.status !== 'complete');
+  const doneList = all.filter(p => p.status === 'complete');
+
+  const wipEl = document.getElementById('wipCount');
+  const doneEl = document.getElementById('doneCount');
+  if (wipEl) wipEl.textContent = wipList.length;
+  if (doneEl) doneEl.textContent = doneList.length;
+
+  const items = dashboardTab === 'complete' ? doneList : wipList;
+  if (items.length === 0) {
+    listBox.innerHTML = `<div style="font-size:0.75rem;color:#64748b;text-align:center;padding:12px;">${dashboardTab === 'complete' ? 'Abhi koi complete video nahi hai.' : 'Koi adhura project nahi hai. Naya topic likhkar Action dabao!'}</div>`;
+    return;
+  }
+
+  listBox.innerHTML = '';
+  items.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'proj-item';
+    const savedVoices = Array.isArray(p.audioBlobs) ? p.audioBlobs.filter(Boolean).length : 0;
+    const totalLines = Array.isArray(p.scenes) ? p.scenes.length : 0;
+    const timeStr = new Date(p.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const meta = document.createElement('div');
+    meta.className = 'proj-meta';
+    meta.innerHTML = `
+      <div class="proj-title">${p.title || 'Untitled Story'}</div>
+      <div class="proj-sub">${timeStr} • ${totalLines} Scenes • ${savedVoices}/${totalLines} Voices Saved</div>
+      <span class="proj-badge ${p.status === 'complete' ? 'done' : 'wip'}">${p.status === 'complete' ? '✅ Complete (' + (p.videoSecs || 0) + 's)' : '⏸ Atka Hua: ' + (p.stepLabel || p.stage)}</span>
+    `;
+
+    const acts = document.createElement('div');
+    acts.className = 'proj-actions';
+
+    if (p.status === 'complete' && p.videoBlob) {
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'btn tiny';
+      dlBtn.style.cssText = 'background:#10b981;color:#fff;';
+      dlBtn.textContent = '⬇ Download';
+      dlBtn.onclick = () => {
+        const url = URL.createObjectURL(p.videoBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `storytoon_${p.id}.${p.videoExt || 'mp4'}`;
+        a.click();
+        setStatus(`⬇ Downloading "${p.title}"...`);
+      };
+      acts.appendChild(dlBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn tiny';
+    editBtn.style.cssText = 'background:#2563eb;color:#fff;';
+    editBtn.textContent = p.status === 'complete' ? '✏️ Edit' : '▶ Edit / Continue';
+    editBtn.onclick = () => loadAndResumeProject(p.id);
+    acts.appendChild(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn tiny';
+    delBtn.style.cssText = 'background:#334155;color:#f87171;';
+    delBtn.textContent = '🗑';
+    delBtn.onclick = async () => { await dbDeleteProject(p.id); refreshDashboardUI(); };
+    acts.appendChild(delBtn);
+
+    row.appendChild(meta);
+    row.appendChild(acts);
+    listBox.appendChild(row);
+  });
+}
+
+async function loadAndResumeProject(id) {
+  const p = await dbGetProject(id);
+  if (!p) return setStatus('Project not found!');
+  activeProjectId = p.id;
+  topicInput.value = p.topic || p.title || '';
+  if (p.format) { formatSelect.value = p.format; applyFormat(); }
+  if (p.episodeMode) episodeModeSelect.value = p.episodeMode;
+  if (p.tone) toneSelect.value = p.tone;
+  if (p.voiceEngine) voiceEngineSelect.value = p.voiceEngine;
+
+  activeProjectAudioBlobs = Array.isArray(p.audioBlobs) ? [...p.audioBlobs] : [];
+  if (Array.isArray(p.scenes) && p.scenes.length > 0) {
+    scriptEditor.value = JSON.stringify(p.scenes, null, 2);
+    currentScene = p.scenes[0];
+    sceneStartTime = performance.now();
+    renderMicControls();
+  }
+
+  setCrewState('reset');
+  if (['writer', 'director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('writer', 'done');
+  if (['director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('director', 'done');
+  if (['costume', 'sound', 'complete'].includes(p.stage)) setCrewState('light', 'done');
+  if (p.stage === 'complete') { setCrewState('sound', 'done'); setCrewState('editor', 'done'); }
+
+  const savedVoices = activeProjectAudioBlobs.filter(Boolean).length;
+  const totalLines = (p.scenes || []).length;
+
+  document.querySelector('.control-card')?.scrollIntoView({ behavior: 'smooth' });
+
+  if (totalLines > 0 && ['costume', 'sound', 'complete'].includes(p.stage)) {
+    setStatus(`📂 Loaded "${p.title}"! ${savedVoices}/${totalLines} voices saved — "Shoot & Export Current" dabao wahin se continue karne ke liye!`);
+  } else if (totalLines > 0 && p.stage === 'writer') {
+    setStatus(`📂 Loaded "${p.title}" (Writer Done)! Ab "Shoot & Export Current" dabao aage chalane ke liye.`);
+  } else {
+    setStatus(`📂 Loaded "${p.title}"! Ab "Action!" dabao.`);
+  }
+}
+
+const creatorInput = document.getElementById('creatorNameInput');
+if (creatorInput) {
+  creatorInput.value = localStorage.getItem('st_creator_name') || '';
+  creatorInput.addEventListener('change', () => {
+    localStorage.setItem('st_creator_name', creatorInput.value.trim());
+  });
+}
+const tabWipBtn = document.getElementById('tabWipBtn');
+const tabDoneBtn = document.getElementById('tabDoneBtn');
+if (tabWipBtn && tabDoneBtn) {
+  tabWipBtn.onclick = () => {
+    dashboardTab = 'wip';
+    tabWipBtn.classList.add('active');
+    tabDoneBtn.classList.remove('active');
+    refreshDashboardUI();
+  };
+  tabDoneBtn.onclick = () => {
+    dashboardTab = 'complete';
+    tabDoneBtn.classList.add('active');
+    tabWipBtn.classList.remove('active');
+    refreshDashboardUI();
+  };
+}
+const newProjBtn = document.getElementById('newProjectBtn');
+if (newProjBtn) {
+  newProjBtn.onclick = () => {
+    activeProjectId = 'proj_' + Date.now();
+    activeProjectAudioBlobs = [];
+    topicInput.value = '';
+    setCrewState('reset');
+    setStatus('🆕 Naya Project shuru! Topic likho aur Action dabao.');
+  };
+}
+
+refreshDashboardUI();
