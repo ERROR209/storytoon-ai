@@ -1,4 +1,4 @@
-const APP_VERSION = 'v61.0';
+const APP_VERSION = 'v62.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -259,6 +259,272 @@ function renderMicControls() {
         activeMediaRecorder = new MediaRecorder(stream);
         recordingSceneIdx = idx;
         renderMicControls();
+
+// =========================================================================
+// INDEXEDDB PROJECT DASHBOARD & STEP-BY-STEP CHECKPOINT ENGINE (v62.0)
+// =========================================================================
+let activeProjectId = null;
+let activeProjectAudioBlobs = []; // Stores already generated WAV/MP3 blobs per scene
+let dashboardTab = 'wip';
+let studioDB = null;
+
+function openStudioDB() {
+  return new Promise((resolve, reject) => {
+    if (studioDB) return resolve(studioDB);
+    const req = indexedDB.open('StoryToonStudioDB', 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('projects')) {
+        db.createObjectStore('projects', { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = (e) => { studioDB = e.target.result; resolve(studioDB); };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbSaveProject(proj) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.objectStore('projects').put(proj);
+    tx.oncomplete = () => resolve(proj);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dbGetProject(id) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readonly');
+    const req = tx.objectStore('projects').get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbGetAllProjects() {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readonly');
+    const req = tx.objectStore('projects').getAll();
+    req.onsuccess = () => {
+      const list = (req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      resolve(list);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbDeleteProject(id) {
+  const db = await openStudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.objectStore('projects').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function audioBufferToWavBlob(buffer) {
+  const numCh = 1;
+  const sr = buffer.sampleRate || 24000;
+  const samples = buffer.getChannelData(0);
+  const dataLen = samples.length * 2;
+  const ab = new ArrayBuffer(44 + dataLen);
+  const view = new DataView(ab);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, 'RIFF'); view.setUint32(4, 36 + dataLen, true); wr(8, 'WAVE');
+  wr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, numCh, true);
+  view.setUint32(24, sr, true); view.setUint32(28, sr * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  wr(36, 'data'); view.setUint32(40, dataLen, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+async function saveCheckpoint(updates = {}) {
+  const creator = (document.getElementById('creatorNameInput')?.value || localStorage.getItem('st_creator_name') || 'Creator').trim();
+  if (!activeProjectId) activeProjectId = 'proj_' + Date.now();
+  const existing = (await dbGetProject(activeProjectId)) || {};
+  let currentScenes = existing.scenes || [];
+  try { currentScenes = JSON.parse(scriptEditor.value); } catch {}
+
+  const proj = {
+    id: activeProjectId,
+    creator,
+    title: (topicInput.value || existing.title || 'Untitled Story').trim().slice(0, 65),
+    topic: topicInput.value.trim(),
+    format: formatSelect.value,
+    episodeMode: episodeModeSelect.value,
+    tone: toneSelect.value,
+    voiceEngine: voiceEngineSelect.value,
+    scenes: currentScenes,
+    stage: updates.stage || existing.stage || 'draft', // 'writer' | 'director' | 'costume' | 'sound' | 'complete'
+    stepLabel: updates.stepLabel || existing.stepLabel || 'Script Ready',
+    audioBlobs: updates.audioBlobs !== undefined ? updates.audioBlobs : (existing.audioBlobs || []),
+    videoBlob: updates.videoBlob !== undefined ? updates.videoBlob : (existing.videoBlob || null),
+    videoExt: updates.videoExt || existing.videoExt || 'mp4',
+    videoSecs: updates.videoSecs || existing.videoSecs || 0,
+    status: updates.status || existing.status || 'wip', // 'wip' | 'complete'
+    updatedAt: Date.now()
+  };
+  await dbSaveProject(proj);
+  await refreshDashboardUI();
+  return proj;
+}
+
+async function refreshDashboardUI() {
+  const listBox = document.getElementById('projectListBox');
+  if (!listBox) return;
+  const all = await dbGetAllProjects();
+  const wipList = all.filter(p => p.status !== 'complete');
+  const doneList = all.filter(p => p.status === 'complete');
+
+  const wipEl = document.getElementById('wipCount');
+  const doneEl = document.getElementById('doneCount');
+  if (wipEl) wipEl.textContent = wipList.length;
+  if (doneEl) doneEl.textContent = doneList.length;
+
+  const items = dashboardTab === 'complete' ? doneList : wipList;
+  if (items.length === 0) {
+    listBox.innerHTML = `<div style="font-size:0.75rem;color:#64748b;text-align:center;padding:12px;">${dashboardTab === 'complete' ? 'Abhi koi complete video nahi hai.' : 'Koi adhura project nahi hai. Naya topic likhkar Action dabao!'}</div>`;
+    return;
+  }
+
+  listBox.innerHTML = '';
+  items.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'proj-item';
+    const savedVoices = Array.isArray(p.audioBlobs) ? p.audioBlobs.filter(Boolean).length : 0;
+    const totalLines = Array.isArray(p.scenes) ? p.scenes.length : 0;
+    const timeStr = new Date(p.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const meta = document.createElement('div');
+    meta.className = 'proj-meta';
+    meta.innerHTML = `
+      <div class="proj-title">${p.title || 'Untitled Story'}</div>
+      <div class="proj-sub">${timeStr} • ${totalLines} Scenes • ${savedVoices}/${totalLines} Voices Saved</div>
+      <span class="proj-badge ${p.status === 'complete' ? 'done' : 'wip'}">${p.status === 'complete' ? '✅ Complete (' + (p.videoSecs || 0) + 's)' : '⏸ Atka Hua: ' + (p.stepLabel || p.stage)}</span>
+    `;
+
+    const acts = document.createElement('div');
+    acts.className = 'proj-actions';
+
+    if (p.status === 'complete' && p.videoBlob) {
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'btn tiny';
+      dlBtn.style.cssText = 'background:#10b981;color:#fff;';
+      dlBtn.textContent = '⬇ Download';
+      dlBtn.onclick = () => {
+        const url = URL.createObjectURL(p.videoBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `storytoon_${p.id}.${p.videoExt || 'mp4'}`;
+        a.click();
+        setStatus(`⬇ Downloading "${p.title}"...`);
+      };
+      acts.appendChild(dlBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn tiny';
+    editBtn.style.cssText = 'background:#2563eb;color:#fff;';
+    editBtn.textContent = p.status === 'complete' ? '✏️ Edit' : '▶ Edit / Continue';
+    editBtn.onclick = () => loadAndResumeProject(p.id);
+    acts.appendChild(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn tiny';
+    delBtn.style.cssText = 'background:#334155;color:#f87171;';
+    delBtn.textContent = '🗑';
+    delBtn.onclick = async () => { await dbDeleteProject(p.id); refreshDashboardUI(); };
+    acts.appendChild(delBtn);
+
+    row.appendChild(meta);
+    row.appendChild(acts);
+    listBox.appendChild(row);
+  });
+}
+
+async function loadAndResumeProject(id) {
+  const p = await dbGetProject(id);
+  if (!p) return setStatus('Project not found!');
+  activeProjectId = p.id;
+  topicInput.value = p.topic || p.title || '';
+  if (p.format) { formatSelect.value = p.format; applyFormat(); }
+  if (p.episodeMode) episodeModeSelect.value = p.episodeMode;
+  if (p.tone) toneSelect.value = p.tone;
+  if (p.voiceEngine) voiceEngineSelect.value = p.voiceEngine;
+
+  activeProjectAudioBlobs = Array.isArray(p.audioBlobs) ? [...p.audioBlobs] : [];
+  if (Array.isArray(p.scenes) && p.scenes.length > 0) {
+    scriptEditor.value = JSON.stringify(p.scenes, null, 2);
+    currentScene = p.scenes[0];
+    sceneStartTime = performance.now();
+    renderMicControls();
+  }
+
+  setCrewState('reset');
+  if (['writer', 'director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('writer', 'done');
+  if (['director', 'costume', 'sound', 'complete'].includes(p.stage)) setCrewState('director', 'done');
+  if (['costume', 'sound', 'complete'].includes(p.stage)) setCrewState('light', 'done');
+  if (p.stage === 'complete') { setCrewState('sound', 'done'); setCrewState('editor', 'done'); }
+
+  const savedVoices = activeProjectAudioBlobs.filter(Boolean).length;
+  const totalLines = (p.scenes || []).length;
+
+  // Scroll down to Studio controls
+  document.querySelector('.control-card')?.scrollIntoView({ behavior: 'smooth' });
+
+  if (totalLines > 0 && ['costume', 'sound', 'complete'].includes(p.stage)) {
+    setStatus(`📂 Loaded "${p.title}"! ${savedVoices}/${totalLines} voices pehle se saved hain — "Shoot & Export Current" dabao wahin se continue karne ke liye!`);
+  } else if (totalLines > 0 && p.stage === 'writer') {
+    setStatus(`📂 Loaded "${p.title}" (Writer Done)! Ab DOP/Set/Sound aage chalane ke liye "Shoot & Export Current" ya "Action!" dabao.`);
+  } else {
+    setStatus(`📂 Loaded "${p.title}"! Ab "Action!" dabao.`);
+  }
+}
+
+// Wire Creator Name & Dashboard Tabs
+const creatorInput = document.getElementById('creatorNameInput');
+if (creatorInput) {
+  creatorInput.value = localStorage.getItem('st_creator_name') || '';
+  creatorInput.addEventListener('change', () => {
+    localStorage.setItem('st_creator_name', creatorInput.value.trim());
+  });
+}
+const tabWipBtn = document.getElementById('tabWipBtn');
+const tabDoneBtn = document.getElementById('tabDoneBtn');
+if (tabWipBtn && tabDoneBtn) {
+  tabWipBtn.onclick = () => {
+    dashboardTab = 'wip';
+    tabWipBtn.classList.add('active');
+    tabDoneBtn.classList.remove('active');
+    refreshDashboardUI();
+  };
+  tabDoneBtn.onclick = () => {
+    dashboardTab = 'complete';
+    tabDoneBtn.classList.add('active');
+    tabWipBtn.classList.remove('active');
+    refreshDashboardUI();
+  };
+}
+const newProjBtn = document.getElementById('newProjectBtn');
+if (newProjBtn) {
+  newProjBtn.onclick = () => {
+    activeProjectId = 'proj_' + Date.now();
+    activeProjectAudioBlobs = [];
+    topicInput.value = '';
+    setCrewState('reset');
+    setStatus('🆕 Naya Project shuru! Topic likho aur Action dabao.');
+  };
+}
+
+refreshDashboardUI();
         setStatus(`🎙️ Dubbing Scene ${idx + 1}...`);
         activeMediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
         activeMediaRecorder.onstop = async () => {
@@ -769,8 +1035,17 @@ async function runPreProductionCrew(key, topic, partNum, totalParts, prevEnding,
   setCrewState('reset');
   const models = await getBestGeminiModel(key);
   const draft = await runScriptwriterAgent(key, models, topic, partNum, totalParts, prevEnding, targetLines);
+  scriptEditor.value = JSON.stringify(draft, null, 2);
+  await saveCheckpoint({ stage: 'writer', stepLabel: `Writer Done (${draft.length} lines)`, status: 'wip', audioBlobs: [] });
+
   const directed = await runDirectorDOPAgent(key, models, draft);
-  return runContinuityAndCostumeSupervisor(directed, topic);
+  scriptEditor.value = JSON.stringify(directed, null, 2);
+  await saveCheckpoint({ stage: 'director', stepLabel: 'DOP/VFX Done', status: 'wip' });
+
+  const finalScenes = runContinuityAndCostumeSupervisor(directed, topic);
+  scriptEditor.value = JSON.stringify(finalScenes, null, 2);
+  await saveCheckpoint({ stage: 'costume', stepLabel: 'Ready for Voice & Export', status: 'wip' });
+  return finalScenes;
 }
 
 // =========================================================================
@@ -2311,18 +2586,56 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
   const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : "";
   const BATCH_SIZE = 10;
 
-  // Pre-fetch ALL audio batches BEFORE starting recorder so there is ZERO silent gap mid-video!
+  // Resume from saved audio checkpoint if available!
   setCrewState("sound", "active");
-  const allAudio = [];
+  const allAudio = new Array(litScenes.length).fill(null);
+  let reusedCount = 0;
+
+  for (let i = 0; i < litScenes.length; i++) {
+    if (activeProjectAudioBlobs[i]) {
+      try {
+        const arr = await activeProjectAudioBlobs[i].arrayBuffer();
+        allAudio[i] = await audioCtx.decodeAudioData(arr);
+        reusedCount++;
+      } catch {
+        activeProjectAudioBlobs[i] = null;
+      }
+    }
+  }
+  if (reusedCount > 0) {
+    setStatus(`⚡ [Checkpoint Resume] ${reusedCount}/${litScenes.length} saved voices loaded (0 API calls)! Continuing remaining...`);
+  }
+
   for (let start = 0; start < litScenes.length; start += BATCH_SIZE) {
-    const batch = litScenes.slice(start, start + BATCH_SIZE);
-    const batchLabel = `${partLabel} [Voice ${start + 1}-${start + batch.length}/${litScenes.length}]`;
-    const batchAudio = await runSoundArtistAgent(batch, batchLabel);
-    allAudio.push(...batchAudio);
+    const end = Math.min(litScenes.length, start + BATCH_SIZE);
+    const missingIndices = [];
+    for (let idx = start; idx < end; idx++) {
+      if (!allAudio[idx]) missingIndices.push(idx);
+    }
+    if (missingIndices.length === 0) continue;
+
+    const subScenes = missingIndices.map(idx => litScenes[idx]);
+    const batchLabel = `${partLabel} [Voice ${missingIndices[0] + 1}-${missingIndices[missingIndices.length - 1] + 1}/${litScenes.length}]`;
+    const batchAudio = await runSoundArtistAgent(subScenes, batchLabel);
+
+    missingIndices.forEach((origIdx, bIdx) => {
+      allAudio[origIdx] = batchAudio[bIdx];
+      try { activeProjectAudioBlobs[origIdx] = audioBufferToWavBlob(batchAudio[bIdx]); } catch {}
+    });
+
+    const doneVoices = allAudio.filter(Boolean).length;
+    await saveCheckpoint({
+      stage: 'sound',
+      stepLabel: `Sound (${doneVoices}/${litScenes.length} voices)`,
+      audioBlobs: [...activeProjectAudioBlobs],
+      status: 'wip'
+    });
   }
   setCrewState("sound", "done");
 
   setCrewState("editor", "active");
+  await saveCheckpoint({ stage: 'sound', stepLabel: 'Video Exporting...', audioBlobs: [...activeProjectAudioBlobs], status: 'wip' });
+
   let recorderSession = recordVideo ? await createBulletproofRecorder() : null;
   startAdaptiveBGM();
 
@@ -2344,6 +2657,14 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
     const { blob, ext, secs } = await recorderSession.stop();
     setCrewState("editor", "done");
     const fname = `storytoon_${APP_VERSION}_${secs}s.${ext}`;
+    await saveCheckpoint({
+      stage: 'complete',
+      stepLabel: `Complete (${secs}s)`,
+      videoBlob: blob,
+      videoExt: ext,
+      videoSecs: secs,
+      status: 'complete'
+    });
     if (autoSave) triggerAutoDownload(blob, fname);
     else {
       downloadLink.href = URL.createObjectURL(blob);
@@ -2396,6 +2717,8 @@ document.getElementById('oneClickAutoBtn').onclick = async () => {
   if (!topic) return setStatus('Enter a Story Topic first!');
 
   const { totalParts, targetLines } = parseEpisodeConfig();
+  if (!activeProjectId) activeProjectId = 'proj_' + Date.now();
+  activeProjectAudioBlobs = [];
   isPlayingSequence = true;
   initAudio();
   downloadLink.classList.add('hidden');

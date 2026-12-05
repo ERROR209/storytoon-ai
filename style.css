@@ -36,3 +36,19 @@ canvas { display: block; width: 100%; height: 100%; }
 /* v50 polish */
 input:focus, textarea:focus, select:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
 .btn.accent:hover { filter: brightness(1.06); }
+
+/* v62.0 Project Dashboard & Profile */
+.profile-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0b0e14; padding: 7px 10px; border-radius: 10px; border: 1px solid #262c3d; }
+.profile-bar input { padding: 5px 8px; font-size: 0.78rem; max-width: 170px; }
+.dash-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dash-tab { background: #0b0e14; color: #94a3b8; border: 1px solid #262c3d; padding: 8px; border-radius: 8px; font-size: 0.78rem; font-weight: 800; cursor: pointer; text-align: center; }
+.dash-tab.active { background: #1e293b; color: #38bdf8; border-color: #38bdf8; }
+.proj-list { display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; }
+.proj-item { background: #0b0e14; border: 1px solid #262c3d; border-radius: 10px; padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.proj-meta { flex: 1; min-width: 0; }
+.proj-title { font-size: 0.8rem; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proj-sub { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+.proj-badge { display: inline-block; font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; margin-top: 3px; }
+.proj-badge.wip { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+.proj-badge.done { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+.proj-actions { display: flex; gap: 5px; flex-shrink: 0; }
