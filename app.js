@@ -108,10 +108,20 @@ function mapSpeakerLabelToRole(rawName, fallbackIdx = 0) {
 
 function stripRepetitiveBhai(str, idx) {
   if (!str) return str;
-  if (idx % 12 === 1) return str;
+  // Allow "bhai" ONLY twice in the entire video (e.g. Scene 1 and Scene 25)
+  if (idx === 0 || idx === 24) return str;
   return str
-    .replace(/^(haan\s+bhai|achha\s+bhai|toh\s+bhai|par\s+bhai|lekin\s+bhai|arey\s+bhai|sun\s+bhai|bhai\s+jaan|bhai)[,\s!?-]+/i, "")
-    .replace(/^(हाँ\s+भाई|अच्छा\s+भाई|तो\s+भाई|पर\s+भाई|लेकिन\s+भाई|अरे\s+भाई|सुन\s+भाई|भाई)[,\s!?-]+/u, "")
+    // Remove at start of sentence
+    .replace(/^(haan\s+bhai|achha\s+bhai|toh\s+bhai|par\s+bhai|lekin\s+bhai|arey\s+bhai|sun\s+bhai|oh\s+bhai|wah\s+bhai|done\s+bhai|chalo\s+bhai|bhai\s+jaan|bhai)[,\s!?-]+/gi, "")
+    .replace(/^(हाँ\s+भाई|अच्छा\s+भाई|तो\s+भाई|पर\s+भाई|लेकिन\s+भाई|अरे\s+भाई|सुन\s+भाई|ओह\s+भाई|वाह\s+भाई|डन\s+भाई|चलो\s+भाई|भाई)[,\s!?-]+/gu, "")
+    // Remove in middle after words (e.g. "मतलब भाई", "लेकिन भाई", "बिल्कुल भाई", "सही कहा भाई")
+    .replace(/\b(bilkul|exactly|sahi\s+kaha|matlab|lekin|par|toh|dekho|socho|arre|arey|haan|kyunki|tab\s+toh|phir\s+toh)\s+bhai\b[,!]?/gi, "$1")
+    .replace(/(बिल्कुल|एक्जैक्टली|एक्जैक्ट|सही कहा|मतलब|लेकिन|पर|तो|देखो|सोच|अरे|हां|हाँ|क्योंकि|तब तो|फिर तो)\s+भाई[,!]?/gu, "$1")
+    // Remove standalone ", bhai" or " bhai?" / " bhai!" anywhere
+    .replace(/[,\s]+\bbhai\b(?=[\s,?.!]|$)/gi, "")
+    .replace(/[,\s]+भाई(?=[\s,?.!।]|$)/gu, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[,\s.!?-]+/, "")
     .replace(/^./, c => c.toUpperCase())
     .trim();
 }
@@ -449,7 +459,7 @@ function getGenreRules(genre) {
     return {
       isClean: true,
       isEdu: true,
-      styleDirection: "SMART, CLEAR & ENGAGING EDUCATIONAL EXPLAINER IN NATURAL HINGLISH! Two friends/characters break down the topic step-by-step with real-world examples, curiosity, and mind-blowing logic. ZERO profanity, ZERO cheap double-meaning jokes, and NEVER derail into unrelated 'chai/sabzi' filler!"
+      styleDirection: "REAL HUMAN PODCAST / YOUTUBE EXPLAINER CONVERSATION IN HINGLISH! Two smart friends (Aarav and Kabir) discuss the topic like real humans — using relatable examples, thought experiments, and genuine curiosity. STRICT BANNED WORDS: NEVER use the word 'bhai', 'bro', or 'yaar'! Address each other naturally without repetitive filler words."
     };
   }
   if (genre.includes("Normal Real-Life")) {
@@ -551,7 +561,7 @@ CURRENT ASSIGNMENT: ${actInstruction}
 ${priorSummary}
 
 STRICT JSON & STORY RULES:
-1. ZERO NARRATION & NO REPETITIVE FILLERS: Every line must be direct spoken dialogue. STRICTLY FORBIDDEN to start lines with 'Bhai' or 'Yaar'! Use 'Bhai' at most 2 times in the ENTIRE script. Vary sentence openings naturally (Suno, Ek minute, Achha soch, Sach mein?, Haan bilkul, Dekho, Par ek baat bata).
+1. ZERO NARRATION & ZERO FILLER ADDRESSING: Every line must be direct spoken dialogue. STRICTLY BANNED WORDS: DO NOT write "bhai", "bro", or "yaar" anywhere in the dialogue (not at the start, middle, or end of a sentence)! Real humans do not say "bhai" in every sentence. Speak directly like a smart, engaging YouTube conversation.
 2. ROLE LOCK: A male character ("hero", "bro", "villain", "npc") NEVER speaks feminine grammar ("karti hoon", "gayi"). A female character ("gf", "gf2", "mom", "bhabhi", "sister") NEVER speaks masculine grammar ("karta hoon", "gaya").
 3. SUBTITLE & TTS FIELDS (MANDATORY ON EVERY OBJECT):
    - "text": 100% clean Roman Hinglish subtitle (10-15 words). NEVER leave empty!
