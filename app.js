@@ -2,7 +2,61 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.1';
+const APP_VERSION = 'v63.2';
+
+function startAmbientBGMAndSFX(audioCtx, destNode) {
+  const toggle = document.getElementById("bgmToggle");
+  if (toggle && !toggle.checked) return { playWhoosh: () => {}, stop: () => {} };
+  try {
+    const masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.055; // Subtle 5.5% background bed so voice stays 100% clear
+    masterGain.connect(destNode);
+
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 340;
+
+    osc1.type = "sine";
+    osc1.frequency.value = 110; // Warm A2 drone
+    osc2.type = "triangle";
+    osc2.frequency.value = 164.81; // E3 fifth harmony
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(masterGain);
+    osc1.start();
+    osc2.start();
+
+    const playWhoosh = () => {
+      try {
+        const sfxOsc = audioCtx.createOscillator();
+        const sfxGain = audioCtx.createGain();
+        sfxOsc.type = "sine";
+        const now = audioCtx.currentTime;
+        sfxOsc.frequency.setValueAtTime(220, now);
+        sfxOsc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+        sfxGain.gain.setValueAtTime(0.06, now);
+        sfxGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        sfxOsc.connect(sfxGain);
+        sfxGain.connect(destNode);
+        sfxOsc.start(now);
+        sfxOsc.stop(now + 0.17);
+      } catch {}
+    };
+
+    return {
+      playWhoosh,
+      stop: () => {
+        try { osc1.stop(); osc2.stop(); } catch {}
+      }
+    };
+  } catch {
+    return { playWhoosh: () => {}, stop: () => {} };
+  }
+}
+
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -997,6 +1051,69 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillText(headerTitle, W * 0.5, floorY - 524);
     ctx.fillStyle = "#e2e8f0"; ctx.font = "700 14px monospace";
     ctx.fillText(subDiagram, W * 0.5, floorY - 490);
+
+    // Top-Half Visual Hologram Stage (fills empty upper 45% in 9:16 Reels/Shorts)
+    if (H > W) {
+      const stageY = floorY - 760;
+      const stageH = 165;
+      ctx.save();
+      const holoGrad = ctx.createRadialGradient(W * 0.5, stageY + stageH * 0.5, 10, W * 0.5, stageY + stageH * 0.5, 175);
+      holoGrad.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+      holoGrad.addColorStop(0.6, "rgba(139, 92, 246, 0.12)");
+      holoGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+      ctx.fillStyle = holoGrad;
+      ctx.fillRect(W * 0.5 - 190, stageY - 15, 380, stageH + 30);
+
+      const cx = W * 0.5;
+      const cy = stageY + stageH * 0.5;
+      if (/black\s*hole|gravity|spacetime|warp|trampoline|mass/.test(activeTxt)) {
+        // Warped Spacetime Grid + Accretion Vortex
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 1.5;
+        for (let gx = -120; gx <= 120; gx += 30) {
+          ctx.beginPath();
+          for (let gy = -55; gy <= 55; gy += 11) {
+            const dist = Math.hypot(gx, gy) + 1;
+            const pull = Math.min(28, 900 / dist);
+            const px = cx + gx;
+            const py = cy + gy + pull;
+            if (gy === -55) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#020617";
+        ctx.beginPath(); ctx.arc(cx, cy + 16, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#f97316"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(cx, cy + 16, 46, 13, Math.sin(frameTick * 0.03) * 0.15, 0, Math.PI * 2); ctx.stroke();
+      } else if (/multiverse|parallel|branch|timeline|alag/.test(activeTxt)) {
+        // Branching Multiverse Nodes
+        ctx.strokeStyle = "#c084fc"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx - 110, cy); ctx.lineTo(cx - 20, cy);
+        ctx.lineTo(cx + 95, cy - 42); ctx.moveTo(cx - 20, cy); ctx.lineTo(cx + 95, cy + 42); ctx.stroke();
+        [[cx - 110, cy, "#38bdf8"], [cx - 20, cy, "#facc15"], [cx + 95, cy - 42, "#34d399"], [cx + 95, cy + 42, "#fb7185"]].forEach(([nx, ny, col], k) => {
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(nx, ny, 10 + Math.sin(frameTick * 0.1 + k) * 2.5, 0, Math.PI * 2); ctx.fill();
+        });
+      } else {
+        // Animated Quantum Time Clock Hologram
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.65)"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx, cy, 56, 0, Math.PI * 2); ctx.stroke();
+        for (let t = 0; t < 12; t++) {
+          const a = (t / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * 46, cy + Math.sin(a) * 46);
+          ctx.lineTo(cx + Math.cos(a) * 54, cy + Math.sin(a) * 54);
+          ctx.stroke();
+        }
+        const fastHand = frameTick * 0.12;
+        const slowHand = frameTick * 0.02;
+        ctx.strokeStyle = "#facc15"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(fastHand) * 42, cy + Math.sin(fastHand) * 42); ctx.stroke();
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(slowHand) * 28, cy + Math.sin(slowHand) * 28); ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Animated rotating clock / wormhole rings behind characters
     const pulse = Math.sin(frameTick * 0.08) * 6;
