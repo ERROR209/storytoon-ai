@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.2';
+const APP_VERSION = 'v63.3';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -808,8 +808,11 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     if (!VALID_LOCATIONS.includes(loc)) {
       loc = inferredTopicLoc || (idx > 0 ? directedScenes[idx - 1].location : "room") || "room";
     }
-    if (inferredTopicLoc === "lab" && loc === "street") loc = "lab";
-    if (loc === "room" && inferredTopicLoc && !/ghar|home|bedroom|kamra|room/.test(txt)) loc = inferredTopicLoc;
+    if (inferredTopicLoc === "lab" && !["cafe","coffee","restaurant","hotel","club","gym","hospital"].some(k => (topicHint || "").toLowerCase().includes(k))) {
+      loc = "lab";
+    } else if ((loc === "room" || loc === "cafe") && inferredTopicLoc && !/ghar|home|bedroom|kamra|room|cafe|coffee/.test(txt)) {
+      loc = inferredTopicLoc;
+    }
     s.location = VALID_LOCATIONS.includes(loc) ? loc : "room";
 
     if (/light\s*off|lights\s*off|batti\s*bujha|batti\s*band|andhera\s*kar|light\s*band/.test(txt)) {
@@ -1155,6 +1158,10 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = '#e2e8f0'; ctx.font = '600 13px system-ui, sans-serif';
     ctx.fillText('Coffee • Chai • Snacks', W * 0.5, floorY - 490);
 
+    ctx.fillStyle = isNight ? "#292524" : "#fed7aa";
+    ctx.fillRect(-W, floorY - 140, W * 3, 140);
+    ctx.fillStyle = isNight ? "#44403c" : "#fb923c";
+    ctx.fillRect(-W, floorY - 144, W * 3, 6);
     ctx.fillStyle = isNight ? "#1c1917" : "#d6a87c";
     ctx.fillRect(-W, floorY, W * 3, H * 2);
 
