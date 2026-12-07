@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.4';
+const APP_VERSION = 'v62.7';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1896,7 +1896,7 @@ function playCensorBeep() {
 
 async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 11000);
+  const timer = setTimeout(() => ctrl.abort(), 45000);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : '';
   try {
     const res = await fetch('/api/tts', {
