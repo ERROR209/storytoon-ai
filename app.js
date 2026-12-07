@@ -2089,7 +2089,7 @@ async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = 
   const buffers = new Array(scenes.length).fill(null);
   let completed = 0;
   let cursor = 0;
-  const CONCURRENCY = provider === "sarvam" ? 5 : 4;
+  const CONCURRENCY = provider === "sarvam" ? 2 : 3;
 
   async function worker() {
     while (cursor < scenes.length) {

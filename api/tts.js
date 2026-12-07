@@ -92,69 +92,43 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
     villain: 'rahul',
     npc: 'amit'
   };
-  const v2Map = {
-    mom: 'manisha',
-    bhabhi: 'vidya',
-    sister: 'arya',
-    gf: 'anushka',
-    gf2: 'anushka',
-    hero: 'abhilash',
-    bro: 'karun',
-    villain: 'hitesh',
-    npc: 'karun'
-  };
 
-  const v3Speaker = v3Map[char] || (fem ? 'priya' : 'shubh');
-  const v2Speaker = v2Map[char] || (fem ? 'anushka' : 'abhilash');
-
+  const speaker = v3Map[char] || (fem ? 'priya' : 'shubh');
   let pace = char === 'bro' || char === 'sister' ? 1.07 : (char === 'villain' || char === 'mom' ? 0.94 : 1.01);
   if (emotion === 'angry') pace = Math.min(1.18, pace + 0.07);
   else if (emotion === 'crying') pace = Math.max(0.86, pace - 0.09);
 
   const spokenText = ((ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : formatTextForSarvam(text, emotion)).slice(0, 480);
-  let lastErr = 'Sarvam TTS failed';
+  let lastErr = 'Sarvam bulbul:v3 failed';
 
-  const attempts = [
-    {
-      model: 'bulbul:v3',
-      text: spokenText,
-      target_language_code: 'hi-IN',
-      speaker: v3Speaker,
-      pace,
-      speech_sample_rate: 24000,
-      enable_preprocessing: true
-    },
-    {
-      model: 'bulbul:v2',
-      inputs: [spokenText],
-      target_language_code: 'hi-IN',
-      speaker: v2Speaker,
-      pace,
-      loudness: 1.25,
-      speech_sample_rate: 24000,
-      enable_preprocessing: true
-    }
-  ];
-
-  for (const body of attempts) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error("Sarvam API timeout (8.5s)")), 8500);
+    const timer = setTimeout(() => ctrl.abort(new Error('Sarvam API timeout (20s)')), 20000);
     try {
       const res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
         signal: ctrl.signal,
-        body: JSON.stringify(body)
+        body: JSON.stringify({
+          model: 'bulbul:v3',
+          text: spokenText,
+          target_language_code: 'hi-IN',
+          speaker,
+          pace,
+          speech_sample_rate: 24000
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         lastErr = data.error?.message || data.detail || data.message || `Sarvam HTTP ${res.status}`;
+        if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
         continue;
       }
       const b64 = data.audios && data.audios[0];
       if (b64) return { buffer: Buffer.from(b64, 'base64'), mime: 'audio/wav' };
     } catch (e) {
       lastErr = e.message;
+      if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
     } finally {
       clearTimeout(timer);
     }
