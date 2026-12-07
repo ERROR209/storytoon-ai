@@ -2089,7 +2089,7 @@ async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = 
   const buffers = new Array(scenes.length).fill(null);
   let completed = 0;
   let cursor = 0;
-  const CONCURRENCY = provider === "sarvam" ? 2 : 3;
+  const CONCURRENCY = provider === "sarvam" ? 2 : 1;
 
   async function worker() {
     while (cursor < scenes.length) {
@@ -2234,9 +2234,25 @@ async function runSoundArtistAgent(scenes, partLabel = "") {
 
   // 1. Free Desi Hindi Neural Pro (/api/tts -> Edge Madhur & Swara)
   if (mode === "neural") {
-    const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
-    setCrewState("sound", "done");
-    return list;
+    try {
+      const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    } catch (e) {
+      if (sKey) {
+        setStatus("⚠️ Neural busy, switching to your Sarvam AI Key...");
+        const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+        setCrewState("sound", "done");
+        return list;
+      }
+      if (keysList.length > 0) {
+        setStatus("⚠️ Neural busy, switching to Gemini Studio...");
+        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
+        setCrewState("sound", "done");
+        return list;
+      }
+      throw e;
+    }
   }
 
   // 2. Sarvam AI Bulbul v3

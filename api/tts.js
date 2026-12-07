@@ -45,25 +45,37 @@ function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
   return { voice, pitch, rate };
 }
 
-async function runEdgeCommunicate(text, voice, pitch, rate) {
-  const comm = new Communicate(text, { voice, pitch, rate });
-  const chunks = [];
-  for await (const msg of comm.stream()) {
-    if (msg.type === 'audio' && msg.data) chunks.push(Buffer.from(msg.data));
-  }
-  if (chunks.length === 0) throw new Error('Empty Edge audio stream');
-  return Buffer.concat(chunks);
+async function runEdgeCommunicateWithTimeout(text, voice, pitch, rate, timeoutMs = 4500) {
+  return new Promise(async (resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Edge TTS timeout')), timeoutMs);
+    try {
+      const comm = new Communicate(text, { voice, pitch, rate });
+      const chunks = [];
+      for await (const msg of comm.stream()) {
+        if (msg.type === 'audio' && msg.data) chunks.push(Buffer.from(msg.data));
+      }
+      clearTimeout(timer);
+      if (chunks.length === 0) return reject(new Error('Empty Edge audio stream'));
+      resolve(Buffer.concat(chunks));
+    } catch (err) {
+      clearTimeout(timer);
+      reject(err);
+    }
+  });
 }
 
 async function synthesizeGoogleHindiMirror(text) {
-  const clean = text.slice(0, 195);
+  const clean = String(text || '').trim().slice(0, 195);
   const urls = [
-    `https://translate.google.com/translate_tts?ie=UTF-8&total=1&idx=0&textlen=${clean.length}&client=tw-ob&q=${encodeURIComponent(clean)}&tl=hi`,
-    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=hi&q=${encodeURIComponent(clean)}`
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=hi&q=${encodeURIComponent(clean)}`,
+    `https://translate.google.com/translate_tts?ie=UTF-8&total=1&idx=0&textlen=${clean.length}&client=tw-ob&q=${encodeURIComponent(clean)}&tl=hi`
   ];
   for (const url of urls) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3500);
     try {
       const res = await fetch(url, {
+        signal: ctrl.signal,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
           'Referer': 'https://translate.google.com/'
@@ -72,7 +84,9 @@ async function synthesizeGoogleHindiMirror(text) {
       if (!res.ok) continue;
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length > 400) return buf;
-    } catch {}
+    } catch {} finally {
+      clearTimeout(timer);
+    }
   }
   throw new Error('Free Hindi TTS mirrors unavailable');
 }
@@ -103,7 +117,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error('Sarvam API timeout (20s)')), 20000);
+    const timer = setTimeout(() => ctrl.abort(new Error('Sarvam API timeout')), 8000);
     try {
       const res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
@@ -121,14 +135,14 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         lastErr = data.error?.message || data.detail || data.message || `Sarvam HTTP ${res.status}`;
-        if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
+        if (attempt < 2) await new Promise(r => setTimeout(r, 800));
         continue;
       }
       const b64 = data.audios && data.audios[0];
       if (b64) return { buffer: Buffer.from(b64, 'base64'), mime: 'audio/wav' };
     } catch (e) {
       lastErr = e.message;
-      if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
+      if (attempt < 2) await new Promise(r => setTimeout(r, 800));
     } finally {
       clearTimeout(timer);
     }
@@ -152,16 +166,16 @@ module.exports = async (req, res) => {
       return res.status(200).send(out.buffer);
     }
 
-    const cleaned = polishDesiPhonetics(text.trim()) || 'Haan bhai';
+    const spokenHindi = (ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : (polishDesiPhonetics(text.trim()) || 'Haan bhai');
     const { voice, pitch, rate } = getCharacterVoiceConfig(char, emotion);
 
     try {
-      const buf = await runEdgeCommunicate(cleaned, voice, pitch, rate);
+      const buf = await runEdgeCommunicateWithTimeout(spokenHindi, voice, pitch, rate, 4500);
       res.setHeader('Content-Type', 'audio/mpeg');
       return res.status(200).send(buf);
     } catch {}
 
-    const gBuf = await synthesizeGoogleHindiMirror(cleaned);
+    const gBuf = await synthesizeGoogleHindiMirror(spokenHindi);
     res.setHeader('Content-Type', 'audio/mpeg');
     return res.status(200).send(gBuf);
   } catch (err) {
