@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.5';
+const APP_VERSION = 'v63.6';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2217,13 +2217,29 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = "") {
   return buffers;
 }
 
+if (voiceEngineSelect) {
+  const toggleGemVoices = () => {
+    const wrap = document.getElementById("geminiVoiceWrap");
+    if (wrap) wrap.style.display = voiceEngineSelect.value === "gemini" ? "grid" : "none";
+  };
+  voiceEngineSelect.addEventListener("change", toggleGemVoices);
+  toggleGemVoices();
+}
+
 async function runSoundArtistAgent(scenes, partLabel = "") {
-  const selectedProvider = (document.getElementById("voiceProvider")?.value || "auto").toLowerCase();
   setCrewState("sound", "active");
-  const mode = voiceEngineSelect.value;
+  const mode = (voiceEngineSelect?.value || "neural").toLowerCase();
   const keysList = apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
 
+  // 1. Free Desi Hindi Neural Pro (/api/tts -> Edge Madhur & Swara)
+  if (mode === "neural") {
+    const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
+    setCrewState("sound", "done");
+    return list;
+  }
+
+  // 2. Sarvam AI Bulbul v3
   if (mode === "sarvam") {
     if (!sKey) throw new Error("Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo.");
     const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
@@ -2231,42 +2247,37 @@ async function runSoundArtistAgent(scenes, partLabel = "") {
     return list;
   }
 
-  if (mode === "auto") {
-    if (keysList.length > 0) {
-      try {
-        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
-        setCrewState("sound", "done");
-        return list;
-      } catch (gemErr) {
-        if (sKey) {
-          setStatus(`⚡ [Sound Director] Switching to Parallel Sarvam AI...`);
-          const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
-          setCrewState("sound", "done");
-          return list;
-        }
-        throw gemErr;
-      }
-    }
-    if (sKey) {
-      const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
-      setCrewState("sound", "done");
-      return list;
-    }
-    throw new Error("Please enter Gemini API Key or Sarvam AI Key!");
-  }
-
-  // Default ("neural" / "gemini"): Direct 1-Take Gemini 4-Actor Studio (~5 seconds for entire batch!)
-  if (keysList.length > 0) {
+  // 3. Gemini 4-Actor Studio (ONLY when explicitly selected)
+  if (mode === "gemini") {
+    if (!keysList.length) throw new Error("Gemini API Key khali hai! Upar Gemini API Key dalo.");
     const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
     setCrewState("sound", "done");
     return list;
   }
+
+  // 4. Auto Mode: Sarvam AI (if key) -> Free Desi Hindi Neural -> Gemini fallback
   if (sKey) {
-    const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+    try {
+      const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    } catch (e) {
+      setStatus("⚠️ Sarvam failed, switching to Free Desi Neural...");
+    }
+  }
+  try {
+    const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
     setCrewState("sound", "done");
     return list;
+  } catch (e) {
+    if (keysList.length > 0) {
+      setStatus("⚠️ Neural busy, switching to Gemini Studio...");
+      const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
+      setCrewState("sound", "done");
+      return list;
+    }
+    throw e;
   }
-  throw new Error("Please enter Gemini API Key or Sarvam AI Key!");
 }
 
 function splitAudioBufferByScenes(fullBuffer, scenes) {
