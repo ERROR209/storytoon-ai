@@ -28,17 +28,19 @@ function formatTextForSarvam(rawText, emotion = 'normal') {
 function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
   let voice = 'hi-IN-MadhurNeural';
   let pitch = '+0Hz';
-  let rate = '+4%';
-  if (char === 'bro') { pitch = '+12Hz'; rate = '+10%'; }
-  else if (char === 'villain') { pitch = '-12Hz'; rate = '-4%'; }
-  else if (char === 'gf') { voice = 'hi-IN-SwaraNeural'; pitch = '+5Hz'; rate = '+6%'; }
-  else if (char === 'gf2') { voice = 'hi-IN-SwaraNeural'; pitch = '+9Hz'; rate = '+8%'; }
-  else if (char === 'sister') { voice = 'hi-IN-SwaraNeural'; pitch = '+14Hz'; rate = '+10%'; }
-  else if (char === 'mom') { voice = 'hi-IN-SwaraNeural'; pitch = '-8Hz'; rate = '-2%'; }
-  else if (char === 'bhabhi') { voice = 'hi-IN-SwaraNeural'; pitch = '-2Hz'; rate = '+2%'; }
+  let rate = '+3%';
 
-  if (emotion === 'angry') { rate = '+11%'; pitch = char === 'villain' ? '-8Hz' : '+8Hz'; }
-  else if (emotion === 'shocked' || emotion === 'sweat') { rate = '+9%'; pitch = '+8Hz'; }
+  if (char === 'bro') { pitch = '+14Hz'; rate = '+9%'; }
+  else if (char === 'villain') { pitch = '-14Hz'; rate = '-4%'; }
+  else if (char === 'npc') { pitch = '-7Hz'; rate = '+1%'; }
+  else if (char === 'gf') { voice = 'hi-IN-SwaraNeural'; pitch = '+6Hz'; rate = '+6%'; }
+  else if (char === 'gf2') { voice = 'hi-IN-SwaraNeural'; pitch = '+11Hz'; rate = '+8%'; }
+  else if (char === 'sister') { voice = 'hi-IN-SwaraNeural'; pitch = '+15Hz'; rate = '+10%'; }
+  else if (char === 'mom') { voice = 'hi-IN-SwaraNeural'; pitch = '-9Hz'; rate = '-2%'; }
+  else if (char === 'bhabhi') { voice = 'hi-IN-SwaraNeural'; pitch = '-3Hz'; rate = '+2%'; }
+
+  if (emotion === 'angry') { rate = '+10%'; pitch = char === 'villain' ? '-10Hz' : '+7Hz'; }
+  else if (emotion === 'shocked' || emotion === 'sweat') { rate = '+8%'; pitch = '+7Hz'; }
   else if (emotion === 'crying') { rate = '-7%'; pitch = '-5Hz'; }
   return { voice, pitch, rate };
 }
@@ -79,12 +81,35 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
   if (!sarvamKey) throw new Error('Missing Sarvam API key');
 
   const fem = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'].includes(char);
-  const v3Speaker = fem ? (char === 'mom' ? 'pooja' : (char === 'sister' ? 'neha' : 'priya')) : (char === 'bro' ? 'aditya' : (char === 'villain' ? 'rahul' : 'shubh'));
-  const v2Speaker = fem ? (char === 'mom' || char === 'bhabhi' ? 'manisha' : 'anushka') : (char === 'bro' ? 'karun' : (char === 'villain' ? 'hitesh' : 'abhilash'));
+  const v3Map = {
+    mom: 'pooja',
+    bhabhi: 'kavya',
+    sister: 'neha',
+    gf: 'priya',
+    gf2: 'ritu',
+    hero: 'shubh',
+    bro: 'aditya',
+    villain: 'rahul',
+    npc: 'amit'
+  };
+  const v2Map = {
+    mom: 'manisha',
+    bhabhi: 'vidya',
+    sister: 'arya',
+    gf: 'anushka',
+    gf2: 'anushka',
+    hero: 'abhilash',
+    bro: 'karun',
+    villain: 'hitesh',
+    npc: 'karun'
+  };
 
-  let pace = char === 'bro' || char === 'sister' ? 1.08 : (char === 'villain' || char === 'mom' ? 0.94 : 1.02);
-  if (emotion === 'angry') pace = Math.min(1.2, pace + 0.08);
-  else if (emotion === 'crying') pace = Math.max(0.85, pace - 0.1);
+  const v3Speaker = v3Map[char] || (fem ? 'priya' : 'shubh');
+  const v2Speaker = v2Map[char] || (fem ? 'anushka' : 'abhilash');
+
+  let pace = char === 'bro' || char === 'sister' ? 1.07 : (char === 'villain' || char === 'mom' ? 0.94 : 1.01);
+  if (emotion === 'angry') pace = Math.min(1.18, pace + 0.07);
+  else if (emotion === 'crying') pace = Math.max(0.86, pace - 0.09);
 
   const spokenText = ((ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : formatTextForSarvam(text, emotion)).slice(0, 480);
   let lastErr = 'Sarvam TTS failed';

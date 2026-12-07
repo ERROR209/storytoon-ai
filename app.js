@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.3';
+const APP_VERSION = 'v62.4';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -17,23 +17,24 @@ const scriptEditor = document.getElementById('scriptEditor');
 const statusBar = document.getElementById('statusBar');
 const downloadLink = document.getElementById('downloadLink');
 
-const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel'];
+const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel', 'lab'];
 const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'];
+const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\s*finale|setup|twist|ending|part\s*\d+|hook)$/i;
 
 const randomTopics = [
+  "Grandfather Paradox kya hota hai — agar koi past mein jaakar apne dada ji ko rok de toh kya hoga?",
   "Office mein boss ki chugli karte waqt peeche khud boss khada tha",
-  "Dost ke saath room mein gf ki naughty baatein aur achanak behen ki entry",
-  "Gym mein sundar ladki ko impress karne ke chakkar mein dost ne beizzati karwa di",
+  "Black Hole ke andar samay (time) dheema kyun ho jaata hai?",
   "Cafe date par bill aaya 5000 aur dost ne bola mera wallet ghar reh gaya",
-  "Late night hostel room mein lights off karke bhoot ki baatein aur pant geeli",
-  "Girlfriend ne phone ka password manga aur dost ke naughty messages khul gaye"
+  "Middle class ghar mein jab papa ko bina bataye naya phone kharid lo",
+  "Exam se ek raat pehle dost bolta hai bhai maine toh kuch nahi padha aur top kar jaata hai"
 ];
 const rndBtn = document.getElementById("randomTopicBtn");
 if (rndBtn) {
   rndBtn.onclick = () => {
     const pick = randomTopics[Math.floor(Math.random() * randomTopics.length)];
     topicInput.value = pick;
-    setStatus("🎲 Viral Desi topic loaded! Click Action to shoot.");
+    setStatus("🎲 Viral topic loaded! Click Action to shoot.");
   };
 }
 
@@ -83,10 +84,9 @@ if (modeCustomScriptBtn) modeCustomScriptBtn.onclick = () => setInputMode("custo
 if (fillSampleCustomBtn) {
   fillSampleCustomBtn.onclick = () => {
     customScriptInput.value = [
-      "Hero: Bhai aaj meri girlfriend cafe mein milne aa rahi hai, bilkul hero lag raha hoon na?",
-      "Bro: Saale shakal dekh apni, aur bill ke paise hain ya phir mera wallet lootega?",
-      "GF: Sorry guys late ho gayi! Waise aaj ka coffee treat kaun de raha hai?",
-      "Bro: Bhabhi ji aaj toh isne khud bola hai ki chahe 5000 ka bill aaye wahi pay karega!"
+      "Hero: Bhai soch agar tu time machine banakar past mein jaaye aur apne hi dada ji ki shaadi rok de!",
+      "Bro: Toh phir mere papa paida hi nahi honge, aur agar papa nahi honge toh main time machine kaise banaunga?",
+      "Hero: Exactly! Isi dimaag ghumane wale loop ko science mein Grandfather Paradox kehte hain!"
     ].join("\n");
     setStatus("✨ Sample Custom Script loaded! Ab Action dabao.");
   };
@@ -94,14 +94,22 @@ if (fillSampleCustomBtn) {
 
 function mapSpeakerLabelToRole(rawName, fallbackIdx = 0) {
   const n = (rawName || "").toLowerCase().trim();
+  if (/^(gf2|girlfriend2|second\s*gf)$/.test(n)) return "gf2";
   if (/^(gf|girlfriend|crush|ladki|baby|jaan|riya|priya|ananya|neha)$/.test(n)) return "gf";
   if (/^(sister|behen|didi|sis)$/.test(n)) return "sister";
   if (/^(bhabhi)$/.test(n)) return "bhabhi";
-  if (/^(mom|mummy|maa|mother)$/.test(n)) return "mom";
+  if (/^(mom|mummy|maa|mother|aunty)$/.test(n)) return "mom";
   if (/^(bro|dost|friend|yaar|rahul|rohit|aman)$/.test(n)) return "bro";
-  if (/^(boss|villain|sir|teacher|doctor|uncle|papa|dad)$/.test(n)) return "villain";
+  if (/^(boss|villain|sir|teacher|doctor|uncle|papa|dad|inspector|police)$/.test(n)) return "villain";
+  if (/^(npc|chaiwala|waiter|shopkeeper|guard|scientist)$/.test(n)) return "npc";
   if (/^(hero|main|me|boy|guy)$/.test(n)) return "hero";
   return fallbackIdx % 2 === 0 ? "hero" : "bro";
+}
+
+function sanitizePunchText(p) {
+  const raw = String(p || '').replace(/[\u201C\u201D"]/g, '').trim();
+  if (!raw || INTERNAL_PUNCH_LABELS.test(raw)) return '';
+  return raw.slice(0, 34);
 }
 
 function parseCustomUserScript(rawText) {
@@ -117,9 +125,15 @@ function parseCustomUserScript(rawText) {
   const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const fullStoryText = lines.join(" ");
   const detectedLoc = inferTopicLocation(fullStoryText) || "room";
-  const activeCast = ["hero", "bro"];
-  const scenes = [];
+  const activeCast = [];
+  lines.forEach((line, idx) => {
+    const m = line.match(/^([a-zA-Z0-9_\s]{1,18})\s*:\s*(.+)$/);
+    const role = m ? mapSpeakerLabelToRole(m[1], idx) : (idx % 2 === 0 ? "hero" : "bro");
+    if (!activeCast.includes(role) && activeCast.length < 4) activeCast.push(role);
+  });
+  if (activeCast.length < 2) activeCast.push(activeCast[0] === 'hero' ? 'bro' : 'hero');
 
+  const scenes = [];
   lines.forEach((line, idx) => {
     let speaker = idx % 2 === 0 ? "hero" : "bro";
     let dialogue = line;
@@ -130,18 +144,13 @@ function parseCustomUserScript(rawText) {
       dialogue = colonMatch[2].trim();
     }
 
-    if (!activeCast.includes(speaker)) {
-      if (activeCast.length < 3) activeCast.push(speaker);
-      else activeCast[2] = speaker;
-    }
-
     const t = dialogue.toLowerCase();
     let emotion = "normal";
     let sfx = "none";
     let punch = "";
-    if (/!|\?|kya|kaise|shock|omg|pagal/.test(t)) { emotion = "shocked"; sfx = idx > 0 ? "gasp" : "none"; }
-    if (/saale|kamine|harami|gussa|maar|bhag|nikal|bsdk|chomu|fire|bakwas/.test(t)) { emotion = "angry"; sfx = "bonk"; punch = "Savage Roast"; }
-    if (/haha|treat|bill|wallet|maza|chill|smart/.test(t)) { emotion = "smug"; }
+    if (/!|\?|kya|kaise|shock|omg|pagal|paradox/.test(t)) { emotion = "shocked"; sfx = idx > 0 ? "gasp" : "none"; }
+    if (/saale|kamine|harami|gussa|maar|bhag|nikal|bsdk|chomu|fire|bakwas/.test(t)) { emotion = "angry"; sfx = "bonk"; }
+    if (/haha|treat|bill|wallet|maza|chill|smart|exactly/.test(t)) { emotion = "smug"; }
     if (/sorry|dard|rona|cry|tension|darr|maaf/.test(t)) { emotion = "sweat"; }
 
     const reactions = {};
@@ -160,11 +169,11 @@ function parseCustomUserScript(rawText) {
       emotion,
       otherEmotion: emotion === "angry" ? "sweat" : "normal",
       gesture: emotion === "angry" ? "point" : (emotion === "smug" ? "crossed" : "explain"),
-      shot: activeCast.length >= 3 ? "wide" : (idx % 3 === 1 ? "in" : "normal"),
+      shot: activeCast.length >= 3 ? "wide" : "normal",
       location: lineLoc,
       lighting: /raat|night|andhera|light off/.test(t) ? "night" : "pastel",
       punch,
-      prop: /phone|mobile|upi|message|call/.test(t) ? "phone" : (/chai|coffee|tea/.test(t) ? "chai" : "none"),
+      prop: /phone|mobile|upi|message|call/.test(t) ? "phone" : (/\b(ye lo chai|garam chai|ek cup chai|chai piyo|coffee piyo)\b/.test(t) ? "chai" : "none"),
       sfx,
       text: dialogue
     });
@@ -288,7 +297,7 @@ document.getElementById('loadDemoBtn').onclick = () => {
 };
 
 // =========================================================================
-// WEB AUDIO ENGINE + SCENE-ADAPTIVE BGM + FOLEY SFX
+// WEB AUDIO ENGINE + BALANCED BGM + FOLEY SFX
 // =========================================================================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null, destNode = null, analyser = null, timeDomainArray = null, bgmGain = null, bgmInterval = null;
@@ -302,40 +311,34 @@ function initAudio() {
     destNode = audioCtx.createMediaStreamDestination();
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.55;
+    analyser.smoothingTimeConstant = 0.45;
     timeDomainArray = new Uint8Array(analyser.fftSize);
 
     bgmGain = audioCtx.createGain();
-    bgmGain.gain.value = 0.07;
+    bgmGain.gain.value = 0.16;
     bgmGain.connect(audioCtx.destination);
     bgmGain.connect(destNode);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-function createSilentBuffer(seconds = 2.4) {
-  initAudio();
-  const sr = audioCtx.sampleRate || 44100;
-  return audioCtx.createBuffer(1, Math.floor(sr * seconds), sr);
-}
-
 function startAdaptiveBGM() {
   stopAdaptiveBGM();
-  if (bgmGain && audioCtx) { try { bgmGain.gain.setValueAtTime(0.07, audioCtx.currentTime); } catch {} }
+  if (bgmGain && audioCtx) { try { bgmGain.gain.setValueAtTime(0.16, audioCtx.currentTime); } catch {} }
   const brightNotes = [261.63, 329.63, 392.00, 493.88, 220.00, 261.63, 329.63, 392.00];
   const suspenseNotes = [220.00, 246.94, 261.63, 246.94, 196.00, 220.00, 246.94, 164.81];
   let step = 0;
   bgmInterval = setInterval(() => {
     if (!audioCtx || audioCtx.state !== 'running') return;
     const now = audioCtx.currentTime;
-    const isSuspense = currentScene.lighting === 'night' || currentScene.lighting === 'dramatic';
+    const isSuspense = currentScene.lighting === 'night' || currentScene.lighting === 'dramatic' || currentScene.location === 'lab';
     const scale = isSuspense ? suspenseNotes : brightNotes;
     const osc = audioCtx.createOscillator(), noteGain = audioCtx.createGain();
     osc.type = isSuspense ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(scale[step % scale.length], now);
     step++;
     noteGain.gain.setValueAtTime(0.001, now);
-    noteGain.gain.linearRampToValueAtTime(0.15, now + 0.04);
+    noteGain.gain.linearRampToValueAtTime(0.28, now + 0.04);
     noteGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
     osc.connect(noteGain); noteGain.connect(bgmGain);
     osc.start(now); osc.stop(now + 0.38);
@@ -349,8 +352,11 @@ function stopAdaptiveBGM() {
 }
 function duckBGM(speaking) {
   isSpeakingNow = speaking;
-  if (!speaking) smoothedMouth = 0;
-  if (bgmGain && audioCtx) bgmGain.gain.setTargetAtTime(speaking ? 0.025 : 0.08, audioCtx.currentTime, 0.05);
+  if (!speaking) {
+    smoothedMouth = 0;
+    mouthOpen = 0;
+  }
+  if (bgmGain && audioCtx) bgmGain.gain.setTargetAtTime(speaking ? 0.09 : 0.18, audioCtx.currentTime, 0.05);
 }
 
 function playSFX(type) {
@@ -385,18 +391,6 @@ function playSFX(type) {
       osc.connect(gain); gain.connect(audioCtx.destination); gain.connect(destNode);
       osc.start(now); osc.stop(now + 0.66);
     });
-  } else if (type === 'cricket') {
-    [0, 0.22, 0.44].forEach((offset) => {
-      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(4200, now + offset);
-      osc.frequency.setValueAtTime(4600, now + offset + 0.05);
-      gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.linearRampToValueAtTime(0.14, now + offset + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
-      osc.connect(gain); gain.connect(audioCtx.destination); gain.connect(destNode);
-      osc.start(now + offset); osc.stop(now + offset + 0.15);
-    });
   } else if (type === 'gasp') {
     const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
     osc.type = 'sine'; osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(760, now + 0.18);
@@ -407,7 +401,7 @@ function playSFX(type) {
 }
 
 // =========================================================================
-// ADVANCED HUMAN FILM CREW + PER-CHARACTER REACTION SUPERVISOR
+// ADVANCED HUMAN FILM CREW + STRICT TOPIC & GENRE LOCKS
 // =========================================================================
 async function getBestGeminiModel(key) {
   return ["server-auto"];
@@ -440,100 +434,132 @@ async function callGeminiAgent(key, models, prompt, temp = 0.85, expectObject = 
   }
 }
 
+function getGenreRules(genre) {
+  if (genre.includes("Educational")) {
+    return {
+      isClean: true,
+      isEdu: true,
+      styleDirection: "SMART, CLEAR & ENGAGING EDUCATIONAL EXPLAINER IN NATURAL HINGLISH! Two friends/characters break down the topic step-by-step with real-world examples, curiosity, and mind-blowing logic. ZERO profanity, ZERO cheap double-meaning jokes, and NEVER derail into unrelated 'chai/sabzi' filler!"
+    };
+  }
+  if (genre.includes("Normal Real-Life")) {
+    return {
+      isClean: true,
+      isEdu: false,
+      styleDirection: "REALISTIC, NATURAL EVERYDAY REAL-LIFE HINGLISH STORY (slice-of-life, relatable human emotions, authentic dialogue). STRICTLY ZERO GAALI / ZERO PROFANITY (do NOT use saale, kamine, harami, bsdk, or any abusive words). Keep characters grounded and lifelike."
+    };
+  }
+  if (genre.includes("Double Meaning")) {
+    return { isClean: false, isEdu: false, styleDirection: "BOLD 18+ DOUBLE MEANING NAUGHTY DESI COMEDY with spicy misunderstandings." };
+  }
+  if (genre.includes("Savage")) {
+    return { isClean: false, isEdu: false, styleDirection: "ULTRA SAVAGE & BRUTAL ROAST with ruthless comebacks." };
+  }
+  if (genre.includes("Emotional")) {
+    return { isClean: true, isEdu: false, styleDirection: "DEEP EMOTIONAL & RELATABLE Hinglish drama with heartfelt twists and zero cheap slang." };
+  }
+  if (genre.includes("Dark")) {
+    return { isClean: false, isEdu: false, styleDirection: "DARK COMEDY & IRONIC TWIST! Catching someone red-handed or savage karma." };
+  }
+  return { isClean: false, isEdu: false, styleDirection: "RAW UNFILTERED DESI YOUTUBE COMEDY (BB Ki Vines / Ashish Chanchlani vibe). Natural Indian slang & sharp comic timing." };
+}
+
 // AGENT 1: TOPIC-LOCKED STORY ARCHITECT & BEAT-SHEET SCRIPTWRITER
 async function runScriptwriterAgent(key, models, topic, partNum, totalParts, prevEnding, targetLines) {
   setCrewState("writer", "active");
   const isLong = targetLines >= 26;
   const genre = toneSelect.value;
+  const { isClean, isEdu, styleDirection } = getGenreRules(genre);
 
-  let styleDirection = "RAW UNFILTERED DESI YOUTUBE COMEDY (BB Ki Vines / Ashish Chanchlani / NOT YOUR TYPE vibe). Natural Indian slang & sharp comic timing.";
-  if (genre.includes("Double Meaning")) styleDirection = "BOLD 18+ DOUBLE MEANING NAUGHTY DESI COMEDY with spicy misunderstandings.";
-  else if (genre.includes("Savage")) styleDirection = "ULTRA SAVAGE & BRUTAL ROAST with ruthless comebacks.";
-  else if (genre.includes("Emotional")) styleDirection = "DEEP EMOTIONAL & RELATABLE Hinglish drama with heartfelt twists.";
-  else if (genre.includes("Dark")) styleDirection = "DARK COMEDY & IRONIC TWIST! Catching someone red-handed or savage karma.";
-
-  // STEP 1A: Build Strict Topic-Locked Cast Bible & Plot Beat-Sheet
   setStatus(`✍️ [1/4 Story Architect] Locking cast & plot outline for "${topic.slice(0, 32)}..."`);
   const biblePrompt = `You are a Story Architect for an Indian animated show.
 Analyze this topic: "${topic}"
-Tone: ${genre}
+Genre: ${genre}
 ${partNum > 1 ? `Previous episode ended with: "${prevEnding}"` : ""}
 
-STRICT CAST RULES (CRITICAL):
-- ONLY include characters that are explicitly mentioned or strictly required by the topic!
-- NEVER add a girlfriend ("gf" or "gf2") unless the topic mentions girlfriend/love/date/crush/ladki!
+STRICT TOPIC & CAST RULES:
+- Stay 100% faithful to the topic "${topic}". Do NOT invent random unrelated errands like buying milk/vegetables/chai unless the topic explicitly asks for it!
+- ONLY include characters strictly needed by the topic!
+- NEVER add a girlfriend ("gf" or "gf2") unless the topic explicitly mentions girlfriend/love/date/crush/ladki!
 - Available role IDs:
-  * "hero": Main male lead
-  * "bro": Male best friend / dost
-  * "npc": Shopkeeper / Chaiwala / Waiter / Guard / Stranger
-  * "villain": Boss / Papa / Teacher / Strict Uncle
-  * "gf": 1st Girlfriend / Crush
-  * "gf2": 2nd Girlfriend (ONLY if topic explicitly has 2 girlfriends! NEVER call her Bhabhi!)
+  * "hero": Main male lead (Curious thinker / Lead)
+  * "bro": Male best friend / Co-host / Dost
+  * "npc": Scientist / Shopkeeper / Waiter / Guard / Stranger
+  * "villain": Boss / Papa / Teacher / Strict Uncle / Inspector
+  * "gf": 1st Girlfriend / Female Lead
+  * "gf2": 2nd Girlfriend (NEVER call her Bhabhi!)
   * "mom": Mother / Aunty
-  * "bhabhi": Sister-in-law (ONLY if topic explicitly says Bhabhi)
+  * "bhabhi": Sister-in-law
   * "sister": Sister / Behen
+
+Available locations: ["room","cafe","college","office","park","street","hospital","gym","club","hotel","lab"]
+(Use "lab" for science, time-travel, paradox, tech, space, or experiments; "room" for home/hostel discussions).
 
 Return ONLY a JSON object:
 {
-  "allowedCast": ["hero", "npc"],
+  "allowedCast": ["hero", "bro"],
   "characterRules": {
-    "hero": "Customer boy; calls npc 'Bhaiya'",
-    "npc": "Chaiwala; calls hero 'Bhai' or 'Saahab' (NEVER 'babu')"
+    "hero": "Explains/questions the topic clearly; addresses bro as 'Bhai'",
+    "bro": "Reacts with curiosity/humor; addresses hero as 'Bhai'"
   },
-  "primaryLocation": "park",
+  "primaryLocation": "${isEdu ? 'lab' : 'room'}",
   "acts": [
-    "Act 1: Setup at the location with allowedCast",
-    "Act 2: Complication / funny argument",
-    "Act 3: Midpoint twist",
-    "Act 4: Escalation",
-    "Act 5: Final climax & punchline"
+    "Act 1: Hook & introduce the exact topic directly",
+    "Act 2: Core concept / conflict unfolds with concrete example",
+    "Act 3: Deep twist / paradox / turning point",
+    "Act 4: Resolution / takeaway",
+    "Act 5: Memorable closing line"
   ]
 }`;
 
-  const bible = await callGeminiAgent(key, models, biblePrompt, 0.4, true);
+  const bible = await callGeminiAgent(key, models, biblePrompt, 0.35, true);
   const allowedCast = Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
     ? bible.allowedCast.slice(0, 4)
     : ["hero", "bro"];
   const acts = Array.isArray(bible.acts) && bible.acts.length >= 3
     ? bible.acts
-    : ["Act 1: Setup", "Act 2: Conflict", "Act 3: Twist & Climax"];
+    : ["Act 1: Hook", "Act 2: Core Explanation/Conflict", "Act 3: Twist & Climax"];
 
   const writeBatch = async (lineCount, actInstruction, priorLines = []) => {
     const priorSummary = priorLines.length
-      ? `ALREADY WRITTEN DIALOGUES (DO NOT REPEAT THESE EVENTS OR LINES! Continue forward):
-${priorLines.slice(-5).map(l => `- ${l.char}: ${l.text}`).join('\n')}`
+      ? `ALREADY COVERED BEATS (DO NOT REPEAT ANY POINT OR DIALOGUE! Move the story forward):
+${priorLines.slice(-12).map((l, i) => `${i + 1}. ${l.char}: ${l.text}`).join('\n')}`
       : "Start directly from Scene 1.";
+
+    const cleanRule = isClean
+      ? "STRICT CLEAN LANGUAGE: Zero gaali, zero abuses (NO saale, kamine, harami, bsdk, etc.). Keep language respectful, natural, and family-friendly."
+      : "Keep Hinglish punchy and natural.";
 
     const batchPrompt = `Write EXACTLY ${lineCount} lines of direct spoken Hinglish dialogue.
 Topic: "${topic}"
 Style: ${styleDirection}
-LOCKED CAST (ONLY use these role IDs in "char" and "cast" — NO uninvited characters!): ${JSON.stringify(allowedCast)}
-CHARACTER SPEAKING & ADDRESSING RULES: ${JSON.stringify(bible.characterRules || {})}
+${cleanRule}
+LOCKED CAST (ONLY use these exact role IDs in "char" and "cast" — NEVER invent new roles!): ${JSON.stringify(allowedCast)}
+CHARACTER SPEAKING RULES: ${JSON.stringify(bible.characterRules || {})}
 MASTER STORY OUTLINE: ${JSON.stringify(acts)}
 CURRENT ASSIGNMENT: ${actInstruction}
 ${priorSummary}
 
-STRICT RULES:
-1. ZERO NARRATION: Every line must be direct spoken dialogue between characters on screen.
-2. ROLE & ADDRESSING LOCK: A shopkeeper/npc NEVER calls hero "babu". "gf2" is a girlfriend, NEVER call her "Bhabhi ji".
-3. DUAL TEXT OUTPUT:
-   - "text": 100% clean Roman English Hinglish letters ONLY (10-14 words) for on-screen subtitles.
-   - "ttsText": Same dialogue in natural Devanagari Hindi script (e.g. "अरे भाई बारिश में गरमा गरम चाय पिला दे!") for authentic Indian voice acting.
-4. "sceneType": "live" (default), "flashback" (ONLY when recalling a past event), or "climax_closeup".
-5. "location": one of ["room","cafe","college","office","park","street","hospital","gym","club","hotel"].
-6. "lighting": "pastel", "night", or "dramatic".
+STRICT JSON & STORY RULES:
+1. ZERO NARRATION: Every line must be direct spoken dialogue.
+2. ROLE LOCK: A male character ("hero", "bro", "villain", "npc") NEVER speaks feminine grammar ("karti hoon", "gayi"). A female character ("gf", "gf2", "mom", "bhabhi", "sister") NEVER speaks masculine grammar ("karta hoon", "gaya").
+3. SUBTITLE & TTS FIELDS (MANDATORY ON EVERY OBJECT):
+   - "text": 100% clean Roman Hinglish subtitle (10-15 words). NEVER leave empty!
+   - "ttsText": Same line in natural Devanagari Hindi script for authentic Indian voice acting.
+4. "punch": Short 2-3 word funny/catchy on-screen hook ONLY on key punchline moments (otherwise ""). NEVER write internal labels like "Act 1", "Grand Finale", or "Climax"!
+5. "sceneType": Always "live" (ONLY use "flashback" if the character explicitly narrates a past memory).
+6. "location": one of ["room","cafe","college","office","park","street","hospital","gym","club","hotel","lab"].
 7. "reactions": emotion ("normal","shocked","smug","angry","crying","sweat") for each character in "cast".
 
 Return ONLY a JSON array of ${lineCount} scene objects:
 [{"char":"${allowedCast[0]}","cast":${JSON.stringify(allowedCast.slice(0,2))},"reactions":{"${allowedCast[0]}":"normal"},"sceneType":"live","location":"${bible.primaryLocation || 'room'}","lighting":"pastel","punch":"","text":"Roman Hinglish subtitle","ttsText":"देवनागरी हिंदी संवाद"}]`;
 
-    const res = await callGeminiAgent(key, models, batchPrompt, 0.82, false);
+    const res = await callGeminiAgent(key, models, batchPrompt, 0.78, false);
     return Array.isArray(res) ? res : (res.scenes || []);
   };
 
   let finalScenes = [];
   if (isLong) {
-    // Multi-act sequential generation using the SAME Master Beat-Sheet so story NEVER repeats or drifts
     const chunkCount = targetLines >= 50 ? 6 : 3;
     const perChunk = Math.ceil(targetLines / chunkCount);
     for (let c = 0; c < chunkCount; c++) {
@@ -541,35 +567,42 @@ Return ONLY a JSON array of ${lineCount} scene objects:
       if (remaining <= 0) break;
       const count = Math.min(perChunk, remaining);
       const actLabel = c === 0
-        ? `Write Act 1 (Setup & Hook) ONLY. Do NOT finish the story.`
+        ? `Write Act 1 (Setup & Hook on "${topic}") ONLY. Do NOT finish the story.`
         : (c === chunkCount - 1
-          ? `Write the Final Climax & Ending Punchline ONLY.`
-          : `Write Middle Act ${c + 1} (New twist & escalation, advancing the Master Story Outline).`);
+          ? `Write the Final Conclusion & Ending Punchline ONLY.`
+          : `Write Chapter ${c + 1}/${chunkCount} — introduce a NEW example, twist, or escalation from the Master Outline without repeating anything from earlier chapters.`);
       setStatus(`✍️ [1/4 Writer] Writing Chapter ${c + 1}/${chunkCount} (${finalScenes.length + 1}-${finalScenes.length + count}/${targetLines} lines)...`);
       const part = await writeBatch(count, actLabel, finalScenes);
       finalScenes.push(...part);
     }
   } else {
     setStatus(`✍️ [1/4 Writer] Writing ${targetLines}-line script with locked cast...`);
-    finalScenes = await writeBatch(targetLines, "Write the complete 3-Act story from start to killer climax.");
+    finalScenes = await writeBatch(targetLines, "Write the complete 3-Act script from start to memorable finish.");
   }
 
-  // Enforce allowedCast lock in post-processing
-  finalScenes = finalScenes.map(sc => {
-    const validSpeaker = allowedCast.includes(sc.char) ? sc.char : allowedCast[0];
+  // Enforce allowedCast & non-empty text lock in post-processing
+  finalScenes = finalScenes.map((sc, i) => {
+    const validSpeaker = allowedCast.includes(sc.char) ? sc.char : allowedCast[i % allowedCast.length];
     let validCast = Array.isArray(sc.cast) ? sc.cast.filter(r => allowedCast.includes(r)) : [];
     if (!validCast.includes(validSpeaker)) validCast.unshift(validSpeaker);
     if (validCast.length < 2 && allowedCast.length >= 2) {
       validCast.push(allowedCast.find(r => r !== validSpeaker));
     }
-    return { ...sc, char: validSpeaker, cast: validCast };
+    const safeText = String(sc.text || sc.dialogue || sc.line || '').trim() || 'Haan bhai, bilkul sahi baat hai!';
+    return {
+      ...sc,
+      char: validSpeaker,
+      cast: validCast,
+      text: safeText,
+      punch: sanitizePunchText(sc.punch)
+    };
   });
 
   setCrewState("writer", "done");
   return finalScenes;
 }
 
-// AGENT 2: DOP / MULTI-CAST CAMERAMAN + VFX DIRECTOR
+// AGENT 2: DOP / CAMERAMAN (STRICTLY PRESERVES char, cast, text, ttsText)
 async function runDirectorDOPAgent(key, models, draftScript) {
   setCrewState('director', 'active');
   const results = [];
@@ -577,18 +610,32 @@ async function runDirectorDOPAgent(key, models, draftScript) {
   for (let i = 0; i < draftScript.length; i += CHUNK) {
     const part = draftScript.slice(i, i + CHUNK);
     setStatus(`🎥 [2/4 DOP & VFX] Framing shots ${i + 1}-${i + part.length}/${draftScript.length}...`);
-    const prompt = `You are a Film Director & Cinematographer. Direct camera framing for each line:
-- shot: "wide" (3-4 people), "normal" (2-person two-shot), or "in" (solo close-up).
+    const minimalInput = part.map((s, idx) => ({ idx, char: s.char, castCount: (s.cast || []).length, emotion: s.emotion, text: s.text }));
+    const prompt = `You are a Film Director & Cinematographer. Return camera direction for each line index:
+- shot: "wide" (if castCount >= 3), "normal" (2-person two-shot), or "in" (occasional solo close-up).
 - gesture: "explain", "point", "facepalm", "crossed", "shocked_hands", "shrug".
-- prop: "none" (default), "phone", "chai" (ONLY if literally mentioned in that line).
+- prop: "none" (default), "phone", "chai" (ONLY if character is literally drinking/holding it right now).
 - sfx: "none", "bonk", "boom", "sting", "gasp".
 
-Script to direct:
-${JSON.stringify(part)}
+Lines:
+${JSON.stringify(minimalInput)}
 
-Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (strictly preserve "sceneType", "location", "reactions", and "ttsText"). JSON array ONLY.`;
-    const directedChunk = await callGeminiAgent(key, models, prompt, 0.35, false);
-    if (Array.isArray(directedChunk)) results.push(...directedChunk);
+Return ONLY a JSON array: [{"idx":0,"shot":"normal","gesture":"explain","prop":"none","sfx":"none"}]`;
+    try {
+      const directedChunk = await callGeminiAgent(key, models, prompt, 0.3, false);
+      part.forEach((orig, localIdx) => {
+        const dir = Array.isArray(directedChunk) ? (directedChunk.find(d => d.idx === localIdx) || directedChunk[localIdx] || {}) : {};
+        results.push({
+          ...orig,
+          shot: dir.shot || orig.shot || 'normal',
+          gesture: dir.gesture || orig.gesture || 'explain',
+          prop: dir.prop || 'none',
+          sfx: dir.sfx || 'none'
+        });
+      });
+    } catch {
+      results.push(...part);
+    }
   }
   setCrewState('director', 'done');
   return results.length ? results : draftScript;
@@ -596,9 +643,10 @@ Return the SAME scenes array with "shot", "gesture", "prop", "sfx" added (strict
 
 function inferTopicLocation(topicText) {
   const t = (topicText || '').toLowerCase();
+  if (/paradox|time\s*machine|quantum|physics|science|experiment|lab|scientist|black\s*hole|universe|space|theory|ai\b|robot/.test(t)) return 'lab';
   if (/club|nightclub|disco|dj|bar|tequila/.test(t)) return 'club';
   if (/hotel|suite|resort|oyo|bedroom/.test(t)) return 'hotel';
-  if (/cafe|coffee|restaurant|date|dinner|lunch|chai|bill|waiter/.test(t)) return 'cafe';
+  if (/cafe|coffee|restaurant|date|dinner|lunch|bill|waiter/.test(t)) return 'cafe';
   if (/college|school|class|exam|teacher|sir|madam|padhai|lecture|campus/.test(t)) return 'college';
   if (/office|boss|interview|salary|job|company|meeting|corporate/.test(t)) return 'office';
   if (/gym|workout|body|muscle|trainer|protein|diet|exercise|dumbbell/.test(t)) return 'gym';
@@ -617,62 +665,68 @@ function hasFemaleCueInText(text) {
 // AGENT 3: SET, COSTUME & PER-CHARACTER REACTION SUPERVISOR
 function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
   setCrewState('light', 'active');
-  setStatus(`👔 [3/4 Set, Costume & Continuity] Locking outfits, per-character reactions & lighting...`);
+  setStatus(`👔 [3/4 Set, Costume & Continuity] Locking outfits, stable positions & lighting...`);
 
   const inferredTopicLoc = inferTopicLocation(topicHint);
   const topicWantsGirl = /ladki|girl|crush|gf|girlfriend|bhabhi|sister|behen|mom|mummy|wife|biwi|aurat|lady/.test((topicHint || '').toLowerCase());
+  const isCleanGenre = toneSelect && (toneSelect.value.includes("Educational") || toneSelect.value.includes("Normal Real-Life"));
   let persistentLightState = null;
+
+  // Build a stable master cast order so characters NEVER teleport left-to-right between scenes!
+  const masterCastOrder = [];
+  directedScenes.forEach(sc => {
+    const list = Array.isArray(sc.cast) ? sc.cast : [sc.char];
+    list.forEach(r => { if (r && !masterCastOrder.includes(r)) masterCastOrder.push(r); });
+  });
 
   const litScenes = directedScenes.map((sc, idx) => {
     const txt = (sc.text || '').toLowerCase();
     const s = { ...sc };
 
     if (s.emotion === 'dead') s.emotion = 'shocked';
+    s.punch = sanitizePunchText(s.punch);
 
-    // 1. First-person Gender Lock
-    if (hasFemaleCueInText(txt) && !FEMALE_ROLES.includes(s.char)) {
-      s.char = 'gf';
+    // Strip any accidental abusive words if Clean/Educational genre is selected
+    if (isCleanGenre && s.text) {
+      s.text = s.text.replace(/\b(saale|saala|kamine|kamina|harami|bsdk|chomu|chutiya|bhosda|mc|bc)\b/gi, 'yaar');
     }
 
-    // 2. Clean deduplicated cast array (2 or 3 characters)
+    // 1. First-person Gender Lock (only when speaker is female in text AND female role exists in cast)
+    if (hasFemaleCueInText(txt) && !FEMALE_ROLES.includes(s.char)) {
+      const existingFem = (s.cast || []).find(r => FEMALE_ROLES.includes(r));
+      if (existingFem) s.char = existingFem;
+    }
+
+    // 2. Clean deduplicated cast array sorted by masterCastOrder (prevents teleporting!)
     let castList = Array.isArray(s.cast) ? [...new Set(s.cast.filter(Boolean))] : [];
     if (!castList.includes(s.char)) castList.unshift(s.char);
     if (castList.length < 2) {
       const fallbackOther = (s.other && s.other !== s.char) ? s.other : (s.char === 'hero' ? 'bro' : 'hero');
       castList.push(fallbackOther);
     }
-    if (castList.length > 4) castList = castList.slice(0, 4);
+    if (castList.length > 4) {
+      const others = castList.filter(r => r !== s.char).slice(0, 3);
+      castList = [s.char, ...others];
+    }
+    castList.sort((a, b) => {
+      const ia = masterCastOrder.indexOf(a);
+      const ib = masterCastOrder.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
     s.cast = castList;
     s.other = castList.find(c => c !== s.char) || 'bro';
 
-    // 3. Entry Continuity Guard
-    if (s.char !== 'gf' && /\b(aane\s+wali|aa\s+rahi\s+hai|intezaar|wait\s+kar|call\s+karke|pahunch\s+gaye|kab\s+aayegi)\b/.test(txt)) {
-      s.cast = s.cast.filter(c => c !== 'gf');
-      if (s.cast.length < 2) s.cast.push(s.char === 'hero' ? 'bro' : 'hero');
-      s.other = s.cast.find(c => c !== s.char) || 'bro';
-    }
-
-    // 4. Intelligent Scene Type & Cameraman Auto-Framing Rule
-    const hasPastTrigger = /\b(yaad\s*hai|pichli\s*raat|kal\s*raat|club\s*mein|hotel\s*mein|flashback|pehle\s*bhi|us\s*raat|last\s*night)\b/.test(txt);
-    if (s.sceneType === "flashback" && !hasPastTrigger) {
+    // 3. Explicit Flashback Only (NEVER force flashback on casual words like "yaad hai" or "pehle bhi")
+    const hasExplicitFlashback = /\b(flashback|pichli\s*raat\s*ka\s*scene|us\s*raat\s*hua\s*ye\s*tha)\b/.test(txt);
+    if (s.sceneType !== "flashback" && !hasExplicitFlashback) {
       s.sceneType = "live";
     }
-    if (hasPastTrigger) {
-      s.sceneType = "flashback";
-    }
-    if (s.sceneType === "flashback") {
-      s.lighting = "night";
-      if (/restaurant|cafe|coffee|dinner|lunch|khana/.test(txt)) s.location = "cafe";
-      else if (/hotel|bed|soyi|soya/.test(txt) && !/club|disco|dj|dance/.test(txt)) s.location = "hotel";
-      else if (/club|party|drink|tequila|dance|disco|dj/.test(txt)) s.location = "club";
-      else if (/bhag|bhaag|road|gali|street|bahar/.test(txt)) s.location = "street";
-    }
 
+    // 4. Smart Framing: Keep 2-shot/wide-shot mostly visible so listener reactions show; use close-up sparingly
     if (s.sceneType === "climax_closeup") {
       s.shot = "in";
     } else if (s.cast.length >= 3) {
-      // Every 3rd line in a 3-4 person group scene, cut to speaker close-up for cinematic variety
-      s.shot = (idx % 3 === 2) ? "in" : "wide";
+      s.shot = (idx % 4 === 3) ? "in" : "wide";
     } else if (s.shot !== "normal" && s.shot !== "in") {
       s.shot = "normal";
     }
@@ -681,6 +735,9 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
     let loc = (s.location || '').toLowerCase().trim();
     if (!VALID_LOCATIONS.includes(loc)) {
       loc = inferredTopicLoc || (idx > 0 ? directedScenes[idx - 1].location : 'room') || 'room';
+    }
+    if (inferredTopicLoc === 'lab' && loc === 'street') {
+      loc = 'lab';
     }
     if (loc === 'room' && inferredTopicLoc && !/ghar|home|bedroom|kamra|room/.test(txt)) {
       loc = inferredTopicLoc;
@@ -707,7 +764,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
       }
     }
 
-    // 7. Build Per-Character Individual Reactions Map!
+    // 7. Build Per-Character Individual Reactions Map
     const rx = (s.reactions && typeof s.reactions === 'object') ? { ...s.reactions } : {};
     if (!rx[s.char]) rx[s.char] = s.emotion || 'normal';
     s.cast.forEach((role) => {
@@ -717,7 +774,6 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
       }
     });
 
-    // Pure Dialogue-Driven Guard (Zero role bias: Boss/GF can laugh, get scared, or get angry naturally!)
     const isConfronting = /\b(wah\s*beta|kya\s*bol\s*rahe|pakda\s*gaya|pakde\s*gaye|password\s*dikha|chugli|sharam\s*nahi)\b/.test(txt);
     if (isConfronting && ['sweat', 'shocked', 'crying'].includes(rx[s.char])) {
       rx[s.char] = 'angry';
@@ -732,13 +788,14 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
     if (!s.gesture) {
       if (s.emotion === 'angry') s.gesture = 'point';
       else if (s.emotion === 'smug') s.gesture = 'crossed';
-      else if (s.emotion === 'sweat' || s.emotion === 'crying') s.gesture = 'facepalm';
+      else if (s.emotion === 'sweat' || s.emotion === 'crying') s.gesture = 'shrug';
       else if (s.emotion === 'shocked') s.gesture = 'shocked_hands';
       else s.gesture = 'explain';
     }
 
-    if (s.prop === 'phone' && !/phone|mobile|reel|video|game|call|password|message|chat|upi|scan/.test(txt)) s.prop = 'none';
-    if (s.prop === 'chai' && !/chai|tea|coffee|cup/.test(txt)) s.prop = 'none';
+    // Strict Prop Guard: Never spawn coffee/chai cup unless actively drinking/serving
+    if (s.prop === 'phone' && !/\b(phone|mobile|reel|video|game|call|password|message|chat|upi|scan)\b/.test(txt)) s.prop = 'none';
+    if (s.prop === 'chai' && !/\b(ye lo chai|garam chai|ek cup chai|chai piyo|coffee piyo|sip)\b/.test(txt)) s.prop = 'none';
 
     return s;
   });
@@ -746,12 +803,12 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = '') {
   const anyFemaleCast = litScenes.some(s => s.cast.some(c => FEMALE_ROLES.includes(c)));
   if (topicWantsGirl && !anyFemaleCast && litScenes.length >= 3) {
     const climaxIdx = Math.max(1, litScenes.length - 3);
-    litScenes[climaxIdx].cast = ['hero', 'gf', 'bro'];
-    litScenes[climaxIdx].reactions = { hero: 'sweat', gf: 'angry', bro: 'shocked' };
+    litScenes[climaxIdx].cast = ['hero', 'bro', 'gf'];
+    litScenes[climaxIdx].reactions = { hero: 'sweat', bro: 'shocked', gf: 'angry' };
     litScenes[climaxIdx].shot = 'wide';
   }
 
-  // Pre-Flight QC Inspector: Break monotonous camera angles
+  // Pre-Flight QC Inspector: Ensure camera variety without cutting away too often
   let qcFixes = 0;
   for (let i = 2; i < litScenes.length; i++) {
     if (litScenes[i].cast.length === 2 &&
@@ -787,7 +844,7 @@ async function runPreProductionCrew(key, topic, partNum, totalParts, prevEnding,
 }
 
 // =========================================================================
-// 8-SET RENDERER + HUMAN BODY ACTING + EXPRESSIVE FACES + SMART CAMERAMAN
+// 11-SET RENDERER + GROUNDED HUMAN ACTING + EXPRESSIVE FACES + SUBTITLES
 // =========================================================================
 let currentScene = DEMO_SCRIPT[0];
 let sceneStartTime = performance.now();
@@ -802,7 +859,6 @@ function isFemaleChar(char) {
   return FEMALE_ROLES.includes(char);
 }
 
-
 function adjustColorBrightness(hex, percent) {
   if (!hex || !hex.startsWith('#')) return hex;
   return '#' + hex.replace(/^#/, '').match(/.{2}/g).map(val => {
@@ -816,7 +872,6 @@ function drawWeatherEffects(loc, lighting, tick) {
   const W = canvas.width, H = canvas.height;
   ctx.save();
   if ((loc === 'street' || loc === 'park') && (lighting === 'night' || lighting === 'dramatic')) {
-    // Cinematic Rain
     ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
     ctx.lineWidth = 1.5;
     for (let i = 0; i < 95; i++) {
@@ -828,20 +883,18 @@ function drawWeatherEffects(loc, lighting, tick) {
       ctx.stroke();
     }
   } else if (lighting === 'night') {
-    // Ground Mist / Fog
     const fog = ctx.createLinearGradient(0, H, 0, H * 0.55);
     fog.addColorStop(0, 'rgba(148, 163, 184, 0.22)');
     fog.addColorStop(1, 'rgba(148, 163, 184, 0)');
     ctx.fillStyle = fog;
     ctx.fillRect(0, H * 0.55, W, H * 0.45);
-  } else if (loc === 'club') {
-    // Floating Neon Particles
+  } else if (loc === 'club' || loc === 'lab') {
     for (let i = 0; i < 18; i++) {
       const px = (Math.sin(tick * 0.02 + i * 1.7) * 0.45 + 0.5) * W;
       const py = (Math.cos(tick * 0.015 + i * 2.3) * 0.4 + 0.45) * H;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(236, 72, 153, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.32)' : 'rgba(168, 85, 247, 0.32)';
       ctx.beginPath();
-      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -871,7 +924,7 @@ function getCharacterPalette(char, loc = 'room') {
     pal.vest = true;
     pal.shirt = char === 'hero' ? '#38bdf8' : (char === 'bro' ? '#fb923c' : '#f472b6');
     pal.pants = '#1e293b';
-  } else if (loc === 'hospital' && (char === 'npc' || char === 'villain')) {
+  } else if ((loc === 'hospital' || loc === 'lab') && (char === 'npc' || char === 'villain')) {
     pal.shirt = '#ffffff';
     pal.collar = '#38bdf8';
     pal.coat = true;
@@ -891,7 +944,35 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
   const floorY = Math.round(H * 0.78);
   const isNight = lighting === 'night' || lighting === 'dramatic';
 
-  if (loc === 'cafe') {
+  if (loc === 'lab') {
+    // Sci-Fi / Quantum / Study Lab Environment (For Paradox, Space, Science, Tech topics)
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, '#090d16');
+    wall.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = wall;
+    ctx.fillRect(-W, -H, W * 3, floorY + H);
+
+    // Holographic Chalkboard / Quantum Monitor
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 150, floorY - 565, 300, 120, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8'; ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('⏳ TIME & QUANTUM LAB', W * 0.5, floorY - 522);
+    ctx.fillStyle = '#a5f3fc'; ctx.font = '700 14px monospace';
+    ctx.fillText('PAST ⇄ PRESENT ⇄ PARADOX', W * 0.5, floorY - 488);
+
+    // Glowing Time-Portal Ring in background
+    const pulse = Math.sin(frameTick * 0.08) * 6;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(W * 0.5, floorY - 240, 115 + pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.3)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(W * 0.5, floorY - 240, 92 - pulse, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-W, floorY, W * 3, H * 2);
+
+  } else if (loc === 'cafe') {
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
     wall.addColorStop(0, isNight ? '#1c1917' : '#ffedd5');
     wall.addColorStop(1, isNight ? '#292524' : '#fed7aa');
@@ -900,33 +981,20 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     [W * 0.22, W * 0.78].forEach(lx => {
       ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, H * 0.16); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, H * 0.14); ctx.stroke();
       ctx.fillStyle = isNight ? '#fbbf24' : '#ea580c';
-      ctx.beginPath(); ctx.arc(lx, H * 0.18, 24, Math.PI, 0); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-      ctx.beginPath(); ctx.moveTo(lx - 22, H * 0.18); ctx.lineTo(lx + 22, H * 0.18); ctx.lineTo(lx + 65, floorY); ctx.lineTo(lx - 65, floorY); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, H * 0.16, 22, Math.PI, 0); ctx.fill(); ctx.stroke();
     });
 
     ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 75, floorY - 475, 150, 82, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fef08a'; ctx.font = '800 18px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('CAFE MENU', W * 0.5, floorY - 445);
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 75, floorY - 545, 150, 76, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a'; ctx.font = '800 17px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CAFE MENU', W * 0.5, floorY - 515);
     ctx.fillStyle = '#e2e8f0'; ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('Coffee • Chai • Pizza', W * 0.5, floorY - 418);
+    ctx.fillText('Coffee • Chai • Snacks', W * 0.5, floorY - 490);
 
     ctx.fillStyle = isNight ? "#1c1917" : "#d6a87c";
     ctx.fillRect(-W, floorY, W * 3, H * 2);
-    // Cozy Cafe Table & Coffee Cups
-    const tx = W * 0.5, ty = floorY - 76;
-    ctx.fillStyle = "#78350f"; ctx.strokeStyle = "#451a03"; ctx.lineWidth = 3;
-    ctx.fillRect(tx - 6, ty, 12, 76);
-    ctx.beginPath(); ctx.roundRect(tx - 48, ty + 70, 96, 10, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#92400e";
-    ctx.beginPath(); ctx.roundRect(tx - 78, ty - 8, 156, 14, 7); ctx.fill(); ctx.stroke();
-    [tx - 34, tx + 34].forEach(cx => {
-      ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.roundRect(cx - 10, ty - 26, 20, 18, 4); ctx.fill(); ctx.stroke();
-    });
 
   } else if (loc === 'college') {
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
@@ -937,11 +1005,11 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
 
     ctx.fillStyle = isNight ? '#064e3b' : '#15803d';
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 135, floorY - 535, 270, 110, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('CLASS 101 • EXAM TODAY', W * 0.5, floorY - 490);
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 135, floorY - 565, 270, 105, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CLASSROOM LECTURE', W * 0.5, floorY - 522);
     ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('E = mc²   |   Syllabus = ∞', W * 0.5, floorY - 458);
+    ctx.fillText('E = mc²   |   Focus & Logic', W * 0.5, floorY - 492);
 
     ctx.fillStyle = isNight ? '#334155' : '#cbd5e1';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -953,14 +1021,14 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
-    const wx = W * 0.5 - 135, wy = floorY - 455, ww = 270, wh = 140;
+    const wx = W * 0.5 - 135, wy = floorY - 560, ww = 270, wh = 120;
     ctx.fillStyle = isNight ? '#0f172a' : '#bae6fd';
     ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.roundRect(wx, wy, ww, wh, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = isNight ? '#334155' : '#94a3b8';
-    ctx.fillRect(wx + 24, wy + 50, 45, 87);
-    ctx.fillRect(wx + 85, wy + 30, 55, 107);
-    ctx.fillRect(wx + 160, wy + 60, 50, 77);
+    ctx.fillRect(wx + 24, wy + 40, 45, 77);
+    ctx.fillRect(wx + 85, wy + 25, 55, 92);
+    ctx.fillRect(wx + 160, wy + 50, 50, 67);
 
     ctx.fillStyle = isNight ? '#1e293b' : '#94a3b8';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -973,19 +1041,10 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.16, floorY - 420, 72, 72, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(W * 0.16, floorY - 535, 68, 68, 12); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ef4444';
-    ctx.fillRect(W * 0.16 + 30, floorY - 405, 12, 42);
-    ctx.fillRect(W * 0.16 + 15, floorY - 390, 42, 12);
-
-    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(W * 0.72, floorY - 415, 96, 65, 8); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.73, floorY - 381); ctx.lineTo(W * 0.76, floorY - 381);
-    ctx.lineTo(W * 0.78, floorY - 403); ctx.lineTo(W * 0.80, floorY - 361);
-    ctx.lineTo(W * 0.82, floorY - 381); ctx.lineTo(W * 0.84, floorY - 381);
-    ctx.stroke();
+    ctx.fillRect(W * 0.16 + 28, floorY - 521, 12, 40);
+    ctx.fillRect(W * 0.16 + 14, floorY - 507, 40, 12);
 
     ctx.fillStyle = isNight ? '#1e293b' : '#bbf7d0';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -997,60 +1056,19 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
-    // Disco Mirror Ball
     const bx = W * 0.5, by = 78;
     ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, by - 26); ctx.stroke();
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath(); ctx.arc(bx, by, 26, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
-    for (let r = -18; r <= 18; r += 9) {
-      ctx.beginPath(); ctx.moveTo(bx - 24, by + r); ctx.lineTo(bx + 24, by + r); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx + r, by - 24); ctx.lineTo(bx + r, by + 24); ctx.stroke();
-    }
 
-    // Animated Laser Beams
-    const pulse = (Math.sin(frameTick * 0.14) + 1) * 0.5;
-    ctx.fillStyle = `rgba(236, 72, 153, ${0.18 + pulse * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.05, floorY); ctx.lineTo(W * 0.42, floorY); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = `rgba(34, 211, 238, ${0.18 + (1 - pulse) * 0.14})`;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(W * 0.58, floorY); ctx.lineTo(W * 0.95, floorY); ctx.closePath(); ctx.fill();
-
-    // Neon VIP CLUB Sign
     ctx.fillStyle = '#090d16'; ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 105, floorY - 455, 210, 56, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f472b6'; ctx.font = '900 22px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('VIP NIGHT CLUB', W * 0.5, floorY - 419);
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 105, floorY - 545, 210, 52, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f472b6'; ctx.font = '900 21px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('VIP NIGHT CLUB', W * 0.5, floorY - 511);
 
-    // DJ Console & Turntables
-    const djX = W * 0.5 - 110, djY = floorY - 115;
-    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(djX, djY, 220, 115, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ec4899'; ctx.font = '900 15px system-ui, sans-serif';
-    ctx.fillText('DJ LIVE', W * 0.5, djY + 64);
-    [djX + 46, djX + 174].forEach(tx => {
-      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(tx, djY - 6, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f43f5e';
-      ctx.beginPath(); ctx.arc(tx, djY - 6, 5, 0, Math.PI * 2); ctx.fill();
-    });
-
-    // Bar Counter & Drinks
-    ctx.fillStyle = '#3b0764'; ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(W * 0.78, floorY - 95, 130, 95, 6); ctx.fill(); ctx.stroke();
-    [W * 0.81, W * 0.86].forEach(gx => {
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
-      ctx.beginPath(); ctx.moveTo(gx - 7, floorY - 115); ctx.lineTo(gx + 7, floorY - 115); ctx.lineTo(gx + 4, floorY - 95); ctx.lineTo(gx - 4, floorY - 95); ctx.closePath(); ctx.fill();
-    });
-
-    // Neon Dance Floor
     ctx.fillStyle = '#090d16';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
-    const tileColors = ['rgba(236,72,153,0.28)', 'rgba(56,189,248,0.28)', 'rgba(168,85,247,0.28)'];
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = tileColors[(i + Math.floor(frameTick / 12)) % tileColors.length];
-      ctx.fillRect(i * (W / 6) + 6, floorY + 12, (W / 6) - 12, 34);
-    }
 
   } else if (loc === 'hotel') {
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
@@ -1059,36 +1077,13 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
-    // Window & Curtains
-    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.14, floorY - 430, 150, 170, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath(); ctx.arc(W * 0.14 + 110, floorY - 385, 16, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#7f1d1d';
-    ctx.fillRect(W * 0.14 - 12, floorY - 436, 26, 182);
-    ctx.fillRect(W * 0.14 + 136, floorY - 436, 26, 182);
-
-    // King-Size Hotel Bed
-    const bedX = W * 0.5 - 155, bedY = floorY - 140;
+    const bedX = W * 0.5 - 155, bedY = floorY - 130;
     ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(bedX, bedY - 45, 310, 65, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bedX, bedY - 40, 310, 55, 10); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#f8fafc';
-    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY, 290, 140, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath(); ctx.roundRect(bedX + 28, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(bedX + 177, bedY - 14, 105, 34, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY, 290, 130, 8); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#881337';
-    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY + 42, 290, 98, 6); ctx.fill();
-
-    // Bedside Table & Warm Lamp
-    const standX = bedX + 325, standY = floorY - 82;
-    ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(standX, standY, 64, 82, 6); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
-    ctx.beginPath(); ctx.arc(standX + 32, standY - 36, 44, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath(); ctx.moveTo(standX + 16, standY - 22); ctx.lineTo(standX + 48, standY - 22); ctx.lineTo(standX + 40, standY - 48); ctx.lineTo(standX + 24, standY - 48); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#78350f'; ctx.fillRect(standX + 29, standY - 22, 6, 22);
+    ctx.beginPath(); ctx.roundRect(bedX + 10, bedY + 38, 290, 92, 6); ctx.fill();
 
     ctx.fillStyle = '#1e1b38';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -1101,9 +1096,9 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
     ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(W * 0.5 - 110, floorY - 465, 220, 75, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fbbf24'; ctx.font = '900 21px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('NO PAIN • NO GAIN', W * 0.5, floorY - 420);
+    ctx.beginPath(); ctx.roundRect(W * 0.5 - 110, floorY - 545, 220, 68, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fbbf24'; ctx.font = '900 20px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('NO PAIN • NO GAIN', W * 0.5, floorY - 504);
 
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -1139,23 +1134,6 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = sky;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
-    if (isNight) {
-      ctx.fillStyle = '#fef9c3';
-      ctx.beginPath(); ctx.arc(W * 0.80, H * 0.14, 34, 0, Math.PI * 2); ctx.fill();
-    } else {
-      const drift = (frameTick * 0.25) % (W + 200);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      [W * 0.15 + drift, W * 0.65 + drift].forEach((cx, i) => {
-        const x = (cx % (W + 180)) - 90;
-        const y = H * (0.14 + i * 0.08);
-        ctx.beginPath();
-        ctx.arc(x, y, 32, 0, Math.PI * 2);
-        ctx.arc(x + 28, y - 10, 38, 0, Math.PI * 2);
-        ctx.arc(x + 62, y, 30, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
     ctx.fillStyle = isNight ? '#064e3b' : '#bbf7d0';
     ctx.beginPath(); ctx.arc(W * 0.25, floorY + 25, W * 0.52, Math.PI, 0); ctx.fill();
     ctx.fillStyle = isNight ? '#065f46' : '#86efac';
@@ -1164,23 +1142,8 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = isNight ? '#022c22' : '#a7f3d0';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
 
-    const parkCtx = ((typeof topicInput !== 'undefined' ? topicInput.value : '') + ' ' + (currentScene.text || '')).toLowerCase();
-    if (/chai|tapri|thela|stall|tea/.test(parkCtx)) {
-      const sx = W * 0.5 - 85, sy = floorY - 125;
-      ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
-      ctx.fillRect(sx + 10, sy - 70, 8, 70);
-      ctx.fillRect(sx + 152, sy - 70, 8, 70);
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.roundRect(sx - 6, sy - 92, 182, 26, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fef08a'; ctx.font = '900 14px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('CHAI TAPRI', sx + 85, sy - 74);
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath(); ctx.roundRect(sx, sy, 170, 125, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(sx + 35, sy - 24, 26, 24);
-    }
-
   } else {
+    // Cozy Room (Window & Frame positioned high above character heads so they NEVER overlap!)
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
     if (isNight) {
       wall.addColorStop(0, '#0f172a');
@@ -1192,25 +1155,20 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = wall;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
-    const winW = 120, winH = 115;
-    const winX = W * 0.14;
-    const winY = floorY - 410;
+    const winW = 115, winH = 95;
+    const winX = W * 0.12;
+    const winY = floorY - 565;
     ctx.fillStyle = isNight ? '#1e3a8a' : '#e0f2fe';
     ctx.strokeStyle = isNight ? '#475569' : '#334155';
     ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.roundRect(winX, winY, winW, winH, 8); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(winX + winW * 0.5, winY); ctx.lineTo(winX + winW * 0.5, winY + winH); ctx.stroke();
 
-    if (isNight) {
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(winX + 32, winY + 32, 13, 0, Math.PI * 2); ctx.fill();
-    }
-
     ctx.fillStyle = isNight ? '#1e293b' : '#ffffff';
     ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(W * 0.74, floorY - 400, 95, 75, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(W * 0.76, floorY - 555, 90, 68, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fb7185';
-    ctx.beginPath(); ctx.arc(W * 0.74 + 47, floorY - 362, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(W * 0.76 + 45, floorY - 521, 16, 0, Math.PI * 2); ctx.fill();
 
     ctx.fillStyle = isNight ? '#334155' : '#e7c697';
     ctx.fillRect(-W, floorY, W * 3, H * 2);
@@ -1226,21 +1184,21 @@ function drawFilledArm(sx, sy, ex, ey, hx, hy, pal, dir = 1, heldProp = 'none') 
   ctx.lineJoin = 'round';
 
   ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 22;
+  ctx.lineWidth = 20;
   ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
 
   ctx.strokeStyle = pal.skin;
-  ctx.lineWidth = 15;
+  ctx.lineWidth = 14;
   ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
 
   if (!pal.vest) {
-    const sleeveX = sx + (ex - sx) * 0.55;
-    const sleeveY = sy + (ey - sy) * 0.55;
+    const sleeveX = sx + (ex - sx) * 0.52;
+    const sleeveY = sy + (ey - sy) * 0.52;
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 28;
+    ctx.lineWidth = 25;
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sleeveX, sleeveY); ctx.stroke();
     ctx.strokeStyle = pal.shirt;
-    ctx.lineWidth = 21;
+    ctx.lineWidth = 19;
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sleeveX, sleeveY); ctx.stroke();
   }
 
@@ -1263,31 +1221,47 @@ function drawFilledArm(sx, sy, ex, ey, hx, hy, pal, dir = 1, heldProp = 'none') 
 
   ctx.fillStyle = pal.skin;
   ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.arc(hx, hy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
-function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, scaleVal, isSpeaker, lookDir = 1, heldProp = 'none', loc = 'room') {
+function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, scaleVal, isSpeaker, lookDir = 1, heldProp = 'none', loc = 'room', isSoloCloseUp = false) {
   const pal = getCharacterPalette(char, loc);
   const fem = isFemaleChar(char);
   const dir = lookDir >= 0 ? 1 : -1;
-  const breath = Math.sin(frameTick * 0.08) * 2.5;
-  const speakBounce = isSpeaker ? (talkAmt * 7.5 + Math.abs(Math.sin(frameTick * 0.22)) * talkAmt * 3.5) : 0;
+  const breath = Math.sin(frameTick * 0.08) * 2.2;
+  // Upper-body talk bounce ONLY — feet stay 100% planted on groundY!
+  const torsoBounce = isSpeaker ? (talkAmt * 5.5 + Math.abs(Math.sin(frameTick * 0.22)) * talkAmt * 2.5) : 0;
 
-  // Human Body Acting: Shivering when scared/sweating, leaning forward when angry!
   const isScared = emotion === 'sweat' || emotion === 'shocked' || emotion === 'crying';
   const isAngry = emotion === 'angry';
-  const shiverX = isScared ? Math.sin(frameTick * 0.85) * 2.2 : 0;
-  const bodyLean = isAngry ? dir * 0.055 : (isScared ? -dir * 0.035 : 0);
+  const shiverX = isScared ? Math.sin(frameTick * 0.85) * 2.0 : 0;
+  const bodyLean = isAngry ? dir * 0.05 : (isScared ? -dir * 0.03 : 0);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
   ctx.beginPath(); ctx.ellipse(footX, groundY + 3, 52 * scaleVal, 10 * scaleVal, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
+  // Planted at groundY (zero vertical jumping!)
   ctx.save();
-  ctx.translate(footX + shiverX, groundY - speakBounce);
+  ctx.translate(footX + shiverX, groundY);
   ctx.scale(scaleVal, scaleVal);
+
+  // Legs & Shoes firmly planted on floor
+  ctx.fillStyle = pal.pants;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.roundRect(-25, -118, 21, 108, 8); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(4, -118, 21, 108, 8); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = fem ? '#fbcfe8' : '#ffffff';
+  ctx.beginPath(); ctx.roundRect(-29, -16, 27, 16, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(2, -16, 27, 16, 7); ctx.fill(); ctx.stroke();
+
+  // Upper Torso + Head moves naturally with breath & speech
+  ctx.save();
+  ctx.translate(0, -torsoBounce);
   ctx.rotate(bodyLean);
 
   if (fem) {
@@ -1299,6 +1273,10 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
       ctx.arc(-dir * 38, -356 + breath * 0.4, 28, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    } else if (char === 'sister') {
+      // Twin ponytails for sister
+      ctx.beginPath(); ctx.arc(-44, -340, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(44, -340, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else {
       ctx.beginPath();
       ctx.moveTo(-48, -310);
@@ -1310,16 +1288,6 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
       ctx.stroke();
     }
   }
-
-  ctx.fillStyle = pal.pants;
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.roundRect(-25, -118, 21, 108, 8); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(4, -118, 21, 108, 8); ctx.fill(); ctx.stroke();
-
-  ctx.fillStyle = fem ? '#fbcfe8' : '#ffffff';
-  ctx.beginPath(); ctx.roundRect(-29, -16, 27, 16, 7); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(2, -16, 27, 16, 7); ctx.fill(); ctx.stroke();
 
   ctx.save();
   ctx.translate(0, breath * 0.5);
@@ -1364,42 +1332,44 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
   ctx.fillRect(-10, -254, 20, 9);
 
   const actWave = isSpeaker ? Math.sin(frameTick * 0.16) * (6 + talkAmt * 14) : Math.sin(frameTick * 0.07) * 3;
-  // Individual listener gesture matches their own emotion!
+  // Varied natural listener poses (no repetitive facepalm spam!)
   const effGesture = isSpeaker
     ? gesture
-    : (emotion === 'shocked' ? (char === 'bro' ? 'shocked_hands' : 'facepalm')
-      : (emotion === 'sweat' || emotion === 'crying' ? 'facepalm'
+    : (emotion === 'shocked' ? 'shocked_hands'
+      : (emotion === 'sweat' || emotion === 'crying' ? 'shrug'
         : (emotion === 'smug' || emotion === 'angry' ? 'crossed' : 'idle')));
-  const shoulderX = fem ? 33 : 38;
+  const shoulderX = fem ? 31 : 35;
 
   if (heldProp === 'phone' || heldProp === 'chai') {
-    drawFilledArm(-dir * shoulderX, -214, -dir * 52, -172, -dir * 40, -135, pal, dir, 'none');
-    drawFilledArm(dir * shoulderX, -214, dir * 64, -185, dir * 78, -220 + actWave * 0.3, pal, dir, heldProp);
+    drawFilledArm(-dir * shoulderX, -214, -dir * 48, -172, -dir * 38, -135, pal, dir, 'none');
+    drawFilledArm(dir * shoulderX, -214, dir * 60, -185, dir * 74, -220 + actWave * 0.3, pal, dir, heldProp);
   } else if (effGesture === 'point') {
-    drawFilledArm(-dir * shoulderX, -214, -dir * 54, -172, -dir * 38, -135, pal, dir);
-    drawFilledArm(dir * shoulderX, -214, dir * 74, -206 + actWave * 0.3, dir * 112, -214 + actWave * 0.4, pal, dir);
+    drawFilledArm(-dir * shoulderX, -214, -dir * 50, -172, -dir * 36, -135, pal, dir);
+    drawFilledArm(dir * shoulderX, -214, dir * 70, -206 + actWave * 0.3, dir * 108, -214 + actWave * 0.4, pal, dir);
   } else if (effGesture === 'facepalm') {
-    drawFilledArm(-dir * shoulderX, -214, -dir * 50, -172, -dir * 38, -132, pal, dir);
-    drawFilledArm(dir * shoulderX, -214, dir * 72, -262, dir * 24, -312, pal, dir);
+    drawFilledArm(-dir * shoulderX, -214, -dir * 48, -172, -dir * 36, -132, pal, dir);
+    drawFilledArm(dir * shoulderX, -214, dir * 68, -262, dir * 24, -312, pal, dir);
   } else if (effGesture === 'crossed') {
-    // Proper two-arm crossed pose with both sleeves & hands
-    drawFilledArm(-shoulderX, -214, -46, -180, 22, -182, pal, dir);
-    drawFilledArm(shoulderX, -214, 46, -174, -22, -174, pal, dir);
+    drawFilledArm(-shoulderX, -214, -44, -180, 22, -182, pal, dir);
+    drawFilledArm(shoulderX, -214, 44, -174, -22, -174, pal, dir);
   } else if (effGesture === 'shocked_hands') {
-    drawFilledArm(-shoulderX, -214, -72, -238, -60, -288, pal, dir);
-    drawFilledArm(shoulderX, -214, 72, -238, 60, -288, pal, dir);
+    drawFilledArm(-shoulderX, -214, -68, -238, -56, -286, pal, dir);
+    drawFilledArm(shoulderX, -214, 68, -238, 56, -286, pal, dir);
+  } else if (effGesture === 'shrug') {
+    drawFilledArm(-shoulderX, -214, -56, -186, -70, -196, pal, dir);
+    drawFilledArm(shoulderX, -214, 56, -186, 70, -196, pal, dir);
   } else if (effGesture === 'explain') {
-    drawFilledArm(-shoulderX, -214, -64, -182 - actWave * 0.4, -82, -204 - actWave * 0.8, pal, dir);
-    drawFilledArm(shoulderX, -214, 64, -182 + actWave * 0.4, 84, -202 + actWave * 0.8, pal, dir);
+    drawFilledArm(-shoulderX, -214, -58, -184 - actWave * 0.35, -74, -202 - actWave * 0.7, pal, dir);
+    drawFilledArm(shoulderX, -214, 58, -184 + actWave * 0.35, 76, -200 + actWave * 0.7, pal, dir);
   } else {
-    drawFilledArm(-shoulderX, -214, -50, -170, -42, -126, pal, dir);
-    drawFilledArm(shoulderX, -214, 50, -170, 42, -126, pal, dir);
+    drawFilledArm(-shoulderX, -214, -46, -170, -38, -126, pal, dir);
+    drawFilledArm(shoulderX, -214, 46, -170, 38, -126, pal, dir);
   }
   ctx.restore();
 
   const headY = -318;
-  const headNod = isSpeaker ? (talkAmt * 7.0 + Math.sin(frameTick * 0.25) * talkAmt * 3.0) : (Math.sin(frameTick * 0.1) * 2);
-  const headTilt = isSpeaker ? Math.sin(frameTick * 0.14) * 0.045 * (0.3 + talkAmt) : (isAngry ? dir * 0.04 : 0.01);
+  const headNod = isSpeaker ? (talkAmt * 6.0 + Math.sin(frameTick * 0.25) * talkAmt * 2.5) : (Math.sin(frameTick * 0.1) * 1.8);
+  const headTilt = isSpeaker ? Math.sin(frameTick * 0.14) * 0.04 * (0.3 + talkAmt) : (isAngry ? dir * 0.035 : 0.01);
 
   ctx.save();
   ctx.translate(0, headY + headNod);
@@ -1440,7 +1410,14 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
 
     if (char === 'mom' || char === 'bhabhi') {
       ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.arc(0, -22, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -22, 4.8, 0, Math.PI * 2); ctx.fill();
+      if (char === 'mom') {
+        // Distinct glasses for Mom so she never looks like GF!
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.6;
+        ctx.strokeRect(-37, -18, 32, 26);
+        ctx.strokeRect(5, -18, 32, 26);
+        ctx.beginPath(); ctx.moveTo(-5, -6); ctx.lineTo(5, -6); ctx.stroke();
+      }
     } else {
       ctx.fillStyle = '#f43f5e';
       ctx.beginPath(); ctx.roundRect(26, -46, 16, 6, 3); ctx.fill();
@@ -1454,9 +1431,13 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.quadraticCurveTo(-48, -42, -66, -18);
     ctx.fill();
     ctx.stroke();
+    if (char === 'villain') {
+      // Moustache for Villain/Boss/Papa
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.roundRect(-22, 14, 44, 8, 4); ctx.fill();
+    }
   }
 
-  // VFX ARTIST: Flowing Tears for Crying, Anime Sweat Drop & Red Anger Vein
   if (emotion === 'crying') {
     const tearY = ((frameTick * 1.4) % 28);
     ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
@@ -1465,7 +1446,6 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.ellipse(18 + dir * 4, 12 + ((tearY + 14) % 28), 3.5, 6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // VFX ARTIST: Anime Sweat Drop & Red Anger Vein
   if (emotion === 'sweat' || emotion === 'shocked') {
     const dropOffset = (frameTick % 45) * 0.35;
     const sx = -dir * 48;
@@ -1491,9 +1471,9 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.stroke();
   }
 
-  // Dynamic Eye Gaze: Looks directly toward the other character!
+  // Eye Gaze: Looks at camera in Solo Close-Up, otherwise looks directly at the conversation partner!
   const eyeY = -4;
-  const pupilX = dir * 6.5;
+  const pupilX = isSoloCloseUp ? (dir * 1.5) : (dir * 6.5);
   const pupilY = isScared ? 1.5 : (isAngry ? -1 : 0);
   const isBlinking = (blinkTimer + (isSpeaker ? 0 : 45)) % 150 > 144;
 
@@ -1542,7 +1522,6 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.beginPath(); ctx.moveTo(8, eyeY - 21 + browLift); ctx.lineTo(34, eyeY - 19 + browLift); ctx.stroke();
   }
 
-  // Expressive Human Mouth (Strictly emotion-locked: NEVER smiles when crying, scared, or shocked!)
   const mouthY = 30;
   const isCrying = emotion === 'crying';
   const isShocked = emotion === 'shocked';
@@ -1556,7 +1535,6 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
       ctx.beginPath(); ctx.roundRect(-14, mouthY - h * 0.5, 28, h, 5); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-13, mouthY); ctx.lineTo(13, mouthY); ctx.stroke();
     } else if (isCrying || isScared || isShocked) {
-      // Wailing / Panicking open mouth (inverted oval / trembling cry — NO smile!)
       const h = 7 + talkAmt * 13;
       const w = 10 + talkAmt * 5;
       ctx.fillStyle = '#881337';
@@ -1606,23 +1584,26 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     }
   }
 
-  ctx.restore();
-  ctx.restore();
+  ctx.restore(); // head
+  ctx.restore(); // upper torso
+  ctx.restore(); // character root
 }
 
-function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
+function drawCleanSubtitlesAndPunch(text, char, punchText) {
   const W = canvas.width, H = canvas.height;
+  const cleanPunch = sanitizePunchText(punchText);
 
-  if (punchText && String(punchText).trim()) {
+  if (cleanPunch) {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '900 32px system-ui, -apple-system, sans-serif';
-    const pTxt = String(punchText).trim();
-    const pw = Math.min(W - 80, ctx.measureText(pTxt).width + 44);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.beginPath(); ctx.roundRect((W - pw) * 0.5, H * 0.09, pw, 48, 14); ctx.fill();
+    ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+    const pw = Math.min(W - 80, ctx.measureText(cleanPunch).width + 44);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect((W - pw) * 0.5, H * 0.08, pw, 48, 14); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fef08a';
-    ctx.fillText(pTxt, W * 0.5, H * 0.09 + 34);
+    ctx.fillText(cleanPunch, W * 0.5, H * 0.08 + 33);
     ctx.restore();
   }
 
@@ -1635,18 +1616,19 @@ function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
     mom: '#f472b6',
     bhabhi: '#c084fc',
     gf: '#fb7185',
+    gf2: '#e879f9',
     sister: '#38bdf8',
     npc: '#34d399'
   };
 
   ctx.save();
-  ctx.font = '800 29px system-ui, -apple-system, sans-serif';
+  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
 
   const words = clean.split(/\s+/);
   const lines = [];
   let line = '';
-  const maxLineW = W - 110;
+  const maxLineW = W - 100;
   for (let n = 0; n < words.length; n++) {
     const test = line + words[n] + ' ';
     if (ctx.measureText(test).width > maxLineW && n > 0) {
@@ -1658,13 +1640,13 @@ function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
   }
   if (line.trim()) lines.push(line.trim());
 
-  const lineH = 36;
+  const lineH = 35;
   const boxH = lines.length * lineH + 26;
-  const boxW = Math.min(W - 50, Math.max(...lines.map(l => ctx.measureText(l).width)) + 52);
+  const boxW = Math.min(W - 44, Math.max(...lines.map(l => ctx.measureText(l).width)) + 50);
   const boxX = (W - boxW) * 0.5;
-  const boxY = H - boxH - 38;
+  const boxY = H - boxH - 36;
 
-  ctx.fillStyle = 'rgba(10, 15, 28, 0.86)';
+  ctx.fillStyle = 'rgba(10, 15, 28, 0.88)';
   ctx.strokeStyle = speakerColors[char] || '#38bdf8';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -1673,7 +1655,7 @@ function drawCleanSubtitlesAndPunch(text, char, punchText, isDarkBg) {
   ctx.stroke();
 
   for (let i = 0; i < lines.length; i++) {
-    const ty = boxY + 36 + i * lineH;
+    const ty = boxY + 35 + i * lineH;
     ctx.fillStyle = i === lines.length - 1 ? '#fef08a' : '#ffffff';
     ctx.fillText(lines[i], W * 0.5, ty);
   }
@@ -1687,149 +1669,132 @@ function getCharEmotionForScene(scene, role, isSpeaker) {
 
 function renderLoop() {
   frameTick++;
-  try { blinkTimer++;
-  const W = canvas.width, H = canvas.height, groundY = Math.round(H * 0.78);
-  const elapsed = (performance.now() - sceneStartTime) / 1000;
-
-  if (isSpeakingNow && analyser && timeDomainArray) {
-    analyser.getByteTimeDomainData(timeDomainArray);
-    let sqSum = 0;
-    for (let i = 0; i < timeDomainArray.length; i++) {
-      const v = (timeDomainArray[i] - 128) / 128;
-      sqSum += v * v;
-    }
-    const rms = Math.sqrt(sqSum / timeDomainArray.length);
-    const targetOpen = rms > 0.015 ? Math.min(1, (rms - 0.015) * 9.0) : 0;
-    const smoothFactor = targetOpen > smoothedMouth ? 0.35 : 0.22;
-    smoothedMouth += (targetOpen - smoothedMouth) * smoothFactor;
-    mouthOpen = smoothedMouth;
-  } else {
-    smoothedMouth *= 0.75;
-    mouthOpen = smoothedMouth < 0.02 ? 0 : smoothedMouth;
-  }
-
-  const speaker = currentScene.char || 'hero';
-  let castList = Array.isArray(currentScene.cast) && currentScene.cast.length >= 2
-    ? currentScene.cast
-    : [speaker, (currentScene.other && currentScene.other !== speaker) ? currentScene.other : (speaker === 'hero' ? 'bro' : 'hero')];
-  if (!castList.includes(speaker)) castList = [speaker, ...castList.slice(0, 3)];
-
-  const isMultiCast = castList.length >= 3;
-  const shot = currentScene.shot === 'in' ? 'in' : (isMultiCast ? 'wide' : 'normal');
-  const loc = currentScene.location || 'room';
-  const lighting = currentScene.lighting || 'pastel';
-  const isDarkBg = lighting === 'night' || lighting === 'dramatic' || loc === 'gym' || loc === 'club' || loc === 'hotel';
-
-  ctx.save();
   try {
-  const speakerEm = getCharEmotionForScene(currentScene, speaker, true);
-  if (speakerEm === 'angry' && elapsed < 0.45) {
-    const shake = (1 - elapsed / 0.45) * 5;
-    ctx.translate(Math.sin(frameTick * 1.7) * shake, Math.cos(frameTick * 1.9) * shake * 0.6);
-  }
+    blinkTimer++;
+    const W = canvas.width, H = canvas.height, groundY = Math.round(H * 0.78);
+    const elapsed = (performance.now() - sceneStartTime) / 1000;
 
-  const baseScale = H < 800 ? 0.84 : 1.08;
-  const activeProp = currentScene.prop || 'none';
-  const speakerGesture = currentScene.gesture || 'explain';
-
-  if (shot === 'wide') {
-    const t = easeOutCubic(Math.min(1, elapsed / 0.45));
-    const camZoom = 1 - t * 0.14;
-    ctx.translate(W * 0.5, groundY);
-    ctx.scale(camZoom, camZoom);
-    ctx.translate(-W * 0.5, -groundY);
-
-    drawPastelEnvironment(loc, lighting);
-
-    if (castList.length > 4) castList = [speaker, ...castList.filter(r => r !== speaker).slice(0, 3)];
-    const isFour = castList.length >= 4;
-    const slots = isFour ? [W * 0.14, W * 0.38, W * 0.62, W * 0.86] : [W * 0.19, W * 0.50, W * 0.81];
-    const slotScale = isFour ? 0.80 : 0.90;
-    const speakerIdx = castList.indexOf(speaker);
-
-    castList.forEach((role, idx) => {
-      if (role === speaker) return;
-      const lookDir = idx < speakerIdx ? 1 : -1;
-      const roleEm = getCharEmotionForScene(currentScene, role, false);
-      drawPastelCharacter(role, roleEm, "idle", 0, slots[idx], groundY, baseScale * slotScale, false, lookDir, "none", loc);
-    });
-    const spLook = speakerIdx === 0 ? 1 : (speakerIdx === slots.length - 1 ? -1 : (speakerIdx > 1 ? -1 : 1));
-    drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, slots[speakerIdx], groundY, baseScale * (isFour ? 0.84 : 0.94), true, spLook, activeProp, loc);
-
-  } else if (shot === 'in') {
-    // Clean Solo Close-up: Hides listener cleanly so nobody gets half-cropped at screen edge!
-    const heroIsSpeaker = speaker === 'hero';
-    const leftX = W * 0.28, rightX = W * 0.72;
-    const t = easeOutCubic(Math.min(1, elapsed / 0.35));
-    const zoom = 1 + t * 0.18;
-    const speakerStartX = heroIsSpeaker ? leftX : rightX;
-    const speakerSoloX = heroIsSpeaker ? W * 0.46 : W * 0.54;
-    const speakerX = speakerStartX + (speakerSoloX - speakerStartX) * t;
-
-    ctx.translate(W * 0.5, groundY);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-speakerX, -groundY);
-
-    drawPastelEnvironment(loc, lighting);
-    drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, speakerX, groundY, baseScale, true, heroIsSpeaker ? 1 : -1, activeProp, loc);
-
-  } else {
-    const leftX = W * 0.28, rightX = W * 0.72;
-    const listener = castList.find(c => c !== speaker) || 'bro';
-    const listenerEm = getCharEmotionForScene(currentScene, listener, false);
-    const speakerOnLeft = speaker === 'hero';
-
-    if (elapsed > 2.2 && (listenerEm === 'shocked' || speakerEm === 'shocked')) {
-      const rt = easeOutCubic(Math.min(1, (elapsed - 2.2) / 0.4));
-      const rZoom = 1 + rt * 0.10;
-      const listenerX = speakerOnLeft ? rightX : leftX;
-      ctx.translate(W * 0.5, groundY);
-      ctx.scale(rZoom, rZoom);
-      ctx.translate(-(W * 0.5 + (listenerX - W * 0.5) * 0.35 * rt), -groundY);
-    }
-
-    drawPastelEnvironment(loc, lighting);
-    if (speakerOnLeft) {
-      drawPastelCharacter(listener, listenerEm, 'idle', 0, rightX, groundY, baseScale * 0.94, false, -1, 'none', loc);
-      drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, leftX, groundY, baseScale, true, 1, activeProp, loc);
+    if (isSpeakingNow && analyser && timeDomainArray) {
+      analyser.getByteTimeDomainData(timeDomainArray);
+      let sqSum = 0;
+      for (let i = 0; i < timeDomainArray.length; i++) {
+        const v = (timeDomainArray[i] - 128) / 128;
+        sqSum += v * v;
+      }
+      const rms = Math.sqrt(sqSum / timeDomainArray.length);
+      const targetOpen = rms > 0.014 ? Math.min(1, (rms - 0.014) * 9.5) : 0;
+      const smoothFactor = targetOpen > smoothedMouth ? 0.42 : 0.28;
+      smoothedMouth += (targetOpen - smoothedMouth) * smoothFactor;
+      mouthOpen = smoothedMouth;
     } else {
-      drawPastelCharacter(listener, listenerEm, 'idle', 0, leftX, groundY, baseScale * 0.94, false, 1, 'none', loc);
-      drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, rightX, groundY, baseScale, true, -1, activeProp, loc);
+      smoothedMouth = 0;
+      mouthOpen = 0;
     }
-  }
-  } finally { ctx.restore(); }
 
-  const cleanSub = (currentScene.text || '').replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
-  if (currentScene.sceneType === "flashback") {
+    const speaker = currentScene.char || 'hero';
+    let castList = Array.isArray(currentScene.cast) && currentScene.cast.length >= 2
+      ? currentScene.cast
+      : [speaker, (currentScene.other && currentScene.other !== speaker) ? currentScene.other : (speaker === 'hero' ? 'bro' : 'hero')];
+    if (!castList.includes(speaker)) castList = [speaker, ...castList.slice(0, 3)];
+
+    const isMultiCast = castList.length >= 3;
+    const shot = currentScene.shot === 'in' ? 'in' : (isMultiCast ? 'wide' : 'normal');
+    const loc = currentScene.location || 'room';
+    const lighting = currentScene.lighting || 'pastel';
+
     ctx.save();
-    ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-    ctx.beginPath(); ctx.roundRect(24, 24, 175, 36, 8); ctx.fill();
-    ctx.fillStyle = "#fbbf24"; ctx.font = "900 17px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("⏪ FLASHBACK", 111, 48);
-    ctx.restore();
-  } else if (currentScene.sceneType === "climax_closeup" || speakerEm === "shocked") {
-    const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.25, W * 0.5, H * 0.45, W * 0.78);
-    grad.addColorStop(0, "rgba(0,0,0,0)");
-    grad.addColorStop(1, "rgba(0,0,0,0.45)");
-    ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
-  }
-  drawWeatherEffects(loc, lighting, frameTick);
-  drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || "", isDarkBg);
-  if (elapsed < 0.18) {
-    ctx.save();
-    ctx.fillStyle = `rgba(11, 14, 20, ${((0.18 - elapsed) / 0.18) * 0.45})`;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
+    try {
+      const speakerEm = getCharEmotionForScene(currentScene, speaker, true);
+      if (speakerEm === 'angry' && elapsed < 0.45) {
+        const shake = (1 - elapsed / 0.45) * 4.5;
+        ctx.translate(Math.sin(frameTick * 1.7) * shake, Math.cos(frameTick * 1.9) * shake * 0.6);
+      }
+
+      const baseScale = H < 800 ? 0.84 : 1.08;
+      const activeProp = currentScene.prop || 'none';
+      const speakerGesture = currentScene.gesture || 'explain';
+
+      if (shot === 'wide') {
+        const t = easeOutCubic(Math.min(1, elapsed / 0.45));
+        const camZoom = 1 - t * 0.12;
+        ctx.translate(W * 0.5, groundY);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-W * 0.5, -groundY);
+
+        drawPastelEnvironment(loc, lighting);
+
+        if (castList.length > 4) castList = [speaker, ...castList.filter(r => r !== speaker).slice(0, 3)];
+        const isFour = castList.length >= 4;
+        const slots = isFour ? [W * 0.14, W * 0.38, W * 0.62, W * 0.86] : [W * 0.19, W * 0.50, W * 0.81];
+        const slotScale = isFour ? 0.80 : 0.90;
+        const speakerIdx = castList.indexOf(speaker);
+
+        // Everyone looks toward the active speaker!
+        castList.forEach((role, idx) => {
+          if (role === speaker) return;
+          const lookDir = idx < speakerIdx ? 1 : -1;
+          const roleEm = getCharEmotionForScene(currentScene, role, false);
+          drawPastelCharacter(role, roleEm, "idle", 0, slots[idx], groundY, baseScale * slotScale, false, lookDir, "none", loc, false);
+        });
+        const spLook = speakerIdx === 0 ? 1 : (speakerIdx === slots.length - 1 ? -1 : 1);
+        drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, slots[speakerIdx], groundY, baseScale * (isFour ? 0.84 : 0.94), true, spLook, activeProp, loc, false);
+
+      } else if (shot === 'in') {
+        const leftSlot = castList[0] === speaker;
+        const leftX = W * 0.28, rightX = W * 0.72;
+        const t = easeOutCubic(Math.min(1, elapsed / 0.35));
+        const zoom = 1 + t * 0.16;
+        const speakerStartX = leftSlot ? leftX : rightX;
+        const speakerSoloX = W * 0.50;
+        const speakerX = speakerStartX + (speakerSoloX - speakerStartX) * t;
+
+        ctx.translate(W * 0.5, groundY);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-speakerX, -groundY);
+
+        drawPastelEnvironment(loc, lighting);
+        drawPastelCharacter(speaker, speakerEm, speakerGesture, mouthOpen, speakerX, groundY, baseScale, true, leftSlot ? 1 : -1, activeProp, loc, true);
+
+      } else {
+        // Stable Left/Right slot based on castList[0] vs castList[1] so nobody teleports!
+        const leftX = W * 0.28, rightX = W * 0.72;
+        const leftChar = castList[0];
+        const rightChar = castList[1] || (leftChar === 'hero' ? 'bro' : 'hero');
+        const leftIsSpeaker = speaker === leftChar;
+        const leftEm = getCharEmotionForScene(currentScene, leftChar, leftIsSpeaker);
+        const rightEm = getCharEmotionForScene(currentScene, rightChar, !leftIsSpeaker);
+
+        drawPastelEnvironment(loc, lighting);
+        if (leftIsSpeaker) {
+          drawPastelCharacter(rightChar, rightEm, 'idle', 0, rightX, groundY, baseScale * 0.95, false, -1, 'none', loc, false);
+          drawPastelCharacter(leftChar, leftEm, speakerGesture, mouthOpen, leftX, groundY, baseScale, true, 1, activeProp, loc, false);
+        } else {
+          drawPastelCharacter(leftChar, leftEm, 'idle', 0, leftX, groundY, baseScale * 0.95, false, 1, 'none', loc, false);
+          drawPastelCharacter(rightChar, rightEm, speakerGesture, mouthOpen, rightX, groundY, baseScale, true, -1, activeProp, loc, false);
+        }
+      }
+    } finally { ctx.restore(); }
+
+    const cleanSub = String(currentScene.text || currentScene.dialogue || '').replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+    if (currentScene.sceneType === "flashback") {
+      ctx.save();
+      ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.beginPath(); ctx.roundRect(24, 24, 175, 36, 8); ctx.fill();
+      ctx.fillStyle = "#fbbf24"; ctx.font = "900 17px system-ui, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("⏪ FLASHBACK", 111, 48);
+      ctx.restore();
+    }
+    drawWeatherEffects(loc, lighting, frameTick);
+    drawCleanSubtitlesAndPunch(cleanSub, speaker, currentScene.punch || "");
   } catch (err) { console.warn('Frame render recovered:', err); }
   requestAnimationFrame(renderLoop);
 }
 renderLoop();
 
 // =========================================================================
-// AGENT 4: NATURAL HUMAN VOICE DIRECTOR (Sarvam + Gemini 4-Actor Single-Shot + Neural)
+// AGENT 4: NATURAL HUMAN VOICE DIRECTOR + STRICT LIP-SYNC TRIMMER
 // =========================================================================
 
 function createRecordableFallbackBuffer(text = '', char = 'hero') {
@@ -1860,12 +1825,13 @@ function trimDeadSilence(buf, isLastScene = false) {
   if (!buf || !buf.sampleRate) return buf;
   const sr = buf.sampleRate;
   const data = buf.getChannelData(0);
-  const threshold = 0.008;
+  // Higher threshold (0.022) cuts leading room-breath delay so voice & mouth start together!
+  const threshold = 0.022;
   let start = 0, end = data.length - 1;
   while (start < end && Math.abs(data[start]) < threshold) start++;
   while (end > start && Math.abs(data[end]) < threshold) end--;
-  start = Math.max(0, start - Math.floor(sr * 0.05));
-  const tailPad = isLastScene ? 0.65 : 0.12;
+  start = Math.max(0, start - Math.floor(sr * 0.02));
+  const tailPad = isLastScene ? 0.55 : 0.08;
   end = Math.min(data.length, end + Math.floor(sr * tailPad));
   const len = Math.max(200, end - start);
   const out = audioCtx.createBuffer(1, len, sr);
@@ -1874,11 +1840,10 @@ function trimDeadSilence(buf, isLastScene = false) {
   return out;
 }
 
-
 function prepareTextForTTS(rawText) {
   let hasCensor = false;
   let t = String(rawText || '')
-    .replace(/\b(bsdk|mkc|bkl|mc|bc)\b/gi, () => { hasCensor = true; return '...'; })
+    .replace(/\b(bsdk|mkc|bkl|mc|bc|bhosda|bhosdi|madarchod|behenchod|chutiya|gandu|lawde)\b/gi, () => { hasCensor = true; return '...'; })
     .replace(/\bfir\b/gi, 'phir')
     .replace(/\bkyu\b/gi, 'kyun')
     .replace(/\bnhi\b/gi, 'nahin')
@@ -1945,7 +1910,6 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
   }
 }
 
-
 async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = "") {
   const label = provider === "sarvam" ? "Sarvam AI Human Voice" : "Natural Hindi Neural";
   const buffers = [];
@@ -1978,7 +1942,6 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
 
   let lastErr = 'Gemini TTS quota exceeded';
 
-  // Try each API key, with 1 automatic rate-limit cooldown retry on 429
   for (let attempt = 0; attempt < 2; attempt++) {
     for (let kIdx = 0; kIdx < keysList.length; kIdx++) {
       const apiKey = keysList[kIdx];
@@ -2084,7 +2047,6 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
     }
   }
 
-  // Auto mode: Sarvam (if key) -> Gemini 4-Actor Human Studio (if key) -> Natural Neural
   if (mode === 'auto') {
     if (sKey) {
       try {
@@ -2107,7 +2069,6 @@ async function runSoundArtistAgent(scenes, partLabel = '') {
     return list;
   }
 
-  // Explicit Gemini 4-Actor Studio Mode (1 single call for entire script so 429 never triggers mid-video!)
   try {
     const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
     setCrewState('sound', 'done');
@@ -2154,10 +2115,14 @@ function extractSubBuffer(srcBuffer, startSample, endSample) {
   return sub;
 }
 
-function playAudioOnce(audioBuffer) {
+function playAudioOnce(audioBuffer, onStartedCallback = null) {
   initAudio();
   const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createRecordableFallbackBuffer('Haan bhai', 'hero');
   return new Promise((resolve) => {
+    // Hard-reset mouth state before new line starts
+    smoothedMouth = 0;
+    mouthOpen = 0;
+
     if (safeBuf._ttsFallbackText && typeof speechSynthesis !== 'undefined') {
       try {
         speechSynthesis.cancel();
@@ -2170,7 +2135,6 @@ function playAudioOnce(audioBuffer) {
     }
 
     let resolved = false;
-    duckBGM(true);
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
     source.detune.value = 0;
@@ -2183,7 +2147,7 @@ function playAudioOnce(audioBuffer) {
     voiceComp.attack.value = 0.005;
     voiceComp.release.value = 0.12;
     const voiceBoost = audioCtx.createGain();
-    voiceBoost.gain.value = 1.18;
+    voiceBoost.gain.value = 1.22;
 
     source.connect(voiceComp);
     voiceComp.connect(voiceBoost);
@@ -2198,7 +2162,14 @@ function playAudioOnce(audioBuffer) {
         resolve();
       }
     };
-    source.start(0);
+
+    // Start audio & switch scene at the EXACT same audioCtx timestamp so there is zero lip-sync delay!
+    const startAt = audioCtx.currentTime + 0.02;
+    source.start(startAt);
+    setTimeout(() => {
+      if (typeof onStartedCallback === 'function') onStartedCallback();
+      duckBGM(true);
+    }, 20);
   });
 }
 
@@ -2324,7 +2295,6 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
   const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : "";
   const BATCH_SIZE = 10;
 
-  // Resume from saved audio checkpoint if available!
   setCrewState("sound", "active");
   const allAudio = new Array(litScenes.length).fill(null);
   let reusedCount = 0;
@@ -2341,7 +2311,7 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
     }
   }
   if (reusedCount > 0) {
-    setStatus(`⚡ [Checkpoint Resume] ${reusedCount}/${litScenes.length} saved voices loaded (0 API calls)! Continuing remaining...`);
+    setStatus(`⚡ [Checkpoint Resume] ${reusedCount}/${litScenes.length} saved voices loaded! Continuing...`);
   }
 
   for (let start = 0; start < litScenes.length; start += BATCH_SIZE) {
@@ -2380,12 +2350,13 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
   for (let i = 0; i < litScenes.length; i++) {
     const sc = litScenes[i];
     const buf = customMicBuffers[i] || allAudio[i];
-    currentScene = sc;
-    sceneStartTime = performance.now();
-    playSFX(sc.sfx);
-    if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
-    setStatus(`✂️ [Editor] Shooting ${i + 1}/${litScenes.length} [${sc.sceneType === "flashback" ? "⏪ FLASHBACK" : sc.location.toUpperCase()}] ${partLabel}...`);
-    await playAudioOnce(buf);
+    setStatus(`✂️ [Editor] Shooting ${i + 1}/${litScenes.length} [${sc.location.toUpperCase()}] ${partLabel}...`);
+    await playAudioOnce(buf, () => {
+      currentScene = sc;
+      sceneStartTime = performance.now();
+      playSFX(sc.sfx);
+      if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
+    });
   }
 
   stopAdaptiveBGM();
@@ -2537,10 +2508,10 @@ document.getElementById('previewOnlyBtn').onclick = async () => {
 
 renderMicControls();
 // =========================================================================
-// INDEXEDDB PROJECT DASHBOARD & STEP-BY-STEP CHECKPOINT ENGINE (v62.0)
+// INDEXEDDB PROJECT DASHBOARD & STEP-BY-STEP CHECKPOINT ENGINE
 // =========================================================================
 let activeProjectId = null;
-let activeProjectAudioBlobs = []; // Stores already generated WAV/MP3 blobs per scene
+let activeProjectAudioBlobs = [];
 let dashboardTab = 'wip';
 let studioDB = null;
 
