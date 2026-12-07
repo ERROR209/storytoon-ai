@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.8';
+const APP_VERSION = 'v62.9';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1925,8 +1925,8 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
     try {
       const decoded = await audioCtx.decodeAudioData(arr);
       return trimDeadSilence(decoded, isLast);
-    } catch {
-      return createRecordableFallbackBuffer(scene.text || '', scene.char || 'hero');
+    } catch (decErr) {
+      throw new Error("Audio decode failed: " + decErr.message);
     }
   } finally {
     clearTimeout(timer);
@@ -1935,30 +1935,40 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 
 async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = "") {
   const label = provider === "sarvam" ? "Sarvam AI Human Voice" : "Natural Hindi Neural";
+  const keysList = apiKeyInput ? apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean) : [];
   const buffers = [];
   for (let i = 0; i < scenes.length; i++) {
     const isLast = i === scenes.length - 1;
     setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
     let audioBuf = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    let lastErr = "TTS failed";
+    for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         audioBuf = await fetchBackendRealisticTTS(scenes[i], provider, isLast);
         break;
       } catch (err) {
-        if (attempt < 3) {
-          setStatus(`⏳ [Sound Director] Line ${i + 1} slow/retry (${attempt}/3)...`);
-          await sleep(600 * attempt);
-        } else if (provider === "sarvam") {
-          setStatus(`🔄 [Sound Director] Line ${i + 1} switching to Free Hindi Neural backup...`);
-          try {
-            audioBuf = await fetchBackendRealisticTTS(scenes[i], "neural", isLast);
-          } catch {
-            audioBuf = createRecordableFallbackBuffer(scenes[i].text || "", scenes[i].char || "hero");
-          }
-        } else {
-          audioBuf = createRecordableFallbackBuffer(scenes[i].text || "", scenes[i].char || "hero");
+        lastErr = err.message;
+        if (attempt < 2) {
+          setStatus(`⏳ [Sound Director] Line ${i + 1} slow/retry (${attempt}/2)...`);
+          await sleep(800);
         }
       }
+    }
+    if (!audioBuf && provider === "sarvam") {
+      try {
+        setStatus(`🔄 [Sound Director] Line ${i + 1} trying Free Hindi Neural...`);
+        audioBuf = await fetchBackendRealisticTTS(scenes[i], "neural", isLast);
+      } catch {}
+    }
+    if (!audioBuf && keysList.length > 0) {
+      try {
+        setStatus(`🎭 [Sound Director] Line ${i + 1} switching to Gemini Human Voice...`);
+        const gemSlice = await fetchGeminiFullScriptAudio([scenes[i]], keysList, partLabel);
+        if (gemSlice && gemSlice[0]) audioBuf = gemSlice[0];
+      } catch {}
+    }
+    if (!audioBuf) {
+      throw new Error(`Line ${i + 1} voice failed (${lastErr}). Saved progress — click Shoot & Export Current to resume!`);
     }
     buffers.push(audioBuf);
   }
