@@ -106,6 +106,16 @@ function mapSpeakerLabelToRole(rawName, fallbackIdx = 0) {
   return fallbackIdx % 2 === 0 ? "hero" : "bro";
 }
 
+function stripRepetitiveBhai(str, idx) {
+  if (!str) return str;
+  if (idx % 12 === 1) return str;
+  return str
+    .replace(/^(haan\s+bhai|achha\s+bhai|toh\s+bhai|par\s+bhai|lekin\s+bhai|arey\s+bhai|sun\s+bhai|bhai\s+jaan|bhai)[,\s!?-]+/i, "")
+    .replace(/^(हाँ\s+भाई|अच्छा\s+भाई|तो\s+भाई|पर\s+भाई|लेकिन\s+भाई|अरे\s+भाई|सुन\s+भाई|भाई)[,\s!?-]+/u, "")
+    .replace(/^./, c => c.toUpperCase())
+    .trim();
+}
+
 function sanitizePunchText(p) {
   const raw = String(p || '').replace(/[\u201C\u201D"]/g, '').trim();
   if (!raw || INTERNAL_PUNCH_LABELS.test(raw)) return '';
@@ -499,8 +509,8 @@ Return ONLY a JSON object:
 {
   "allowedCast": ["hero", "bro"],
   "characterRules": {
-    "hero": "Explains/questions the topic clearly; addresses bro as 'Bhai'",
-    "bro": "Reacts with curiosity/humor; addresses hero as 'Bhai'"
+    "hero": "Speaks naturally without repeating 'Bhai'; varies sentence starters (Suno, Dekho, Achha soch, Matlab)",
+    "bro": "Reacts with natural expressions (Sach mein?, Kya baat kar raha hai, Ek minute, Haan par) instead of starting lines with 'Bhai'"
   },
   "primaryLocation": "${isEdu ? 'lab' : 'room'}",
   "acts": [
@@ -541,7 +551,7 @@ CURRENT ASSIGNMENT: ${actInstruction}
 ${priorSummary}
 
 STRICT JSON & STORY RULES:
-1. ZERO NARRATION: Every line must be direct spoken dialogue.
+1. ZERO NARRATION & NO REPETITIVE FILLERS: Every line must be direct spoken dialogue. STRICTLY FORBIDDEN to start lines with 'Bhai' or 'Yaar'! Use 'Bhai' at most 2 times in the ENTIRE script. Vary sentence openings naturally (Suno, Ek minute, Achha soch, Sach mein?, Haan bilkul, Dekho, Par ek baat bata).
 2. ROLE LOCK: A male character ("hero", "bro", "villain", "npc") NEVER speaks feminine grammar ("karti hoon", "gayi"). A female character ("gf", "gf2", "mom", "bhabhi", "sister") NEVER speaks masculine grammar ("karta hoon", "gaya").
 3. SUBTITLE & TTS FIELDS (MANDATORY ON EVERY OBJECT):
    - "text": 100% clean Roman Hinglish subtitle (10-15 words). NEVER leave empty!
@@ -588,12 +598,15 @@ Return ONLY a JSON array of ${lineCount} scene objects:
     if (validCast.length < 2 && allowedCast.length >= 2) {
       validCast.push(allowedCast.find(r => r !== validSpeaker));
     }
-    const safeText = String(sc.text || sc.dialogue || sc.line || '').trim() || 'Haan bhai, bilkul sahi baat hai!';
+    const rawSafe = String(sc.text || sc.dialogue || sc.line || '').trim() || 'Bilkul sahi baat hai!';
+    const safeText = stripRepetitiveBhai(rawSafe, i);
+    const safeTts = sc.ttsText ? stripRepetitiveBhai(String(sc.ttsText).trim(), i) : '';
     return {
       ...sc,
       char: validSpeaker,
       cast: validCast,
       text: safeText,
+      ttsText: safeTts,
       punch: sanitizePunchText(sc.punch)
     };
   });
