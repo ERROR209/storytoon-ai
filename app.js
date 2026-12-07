@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.3';
+const APP_VERSION = 'v63.4';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2121,84 +2121,100 @@ function mapCharToGeminiActor(char) {
   return isFemaleChar(char) ? 'FemaleActor' : 'MaleActor';
 }
 
-async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
-  await sleep(800);
-  const dialogueLines = scenes.map((sc) => {
-    const actor = mapCharToGeminiActor(sc.char);
-    const cue = sc.emotion === 'angry' ? '(angry, intense) '
-      : (sc.emotion === 'sweat' || sc.emotion === 'shocked' ? '(nervous, panicking) '
-      : (sc.emotion === 'crying' ? '(sad, emotional) '
-      : (sc.emotion === 'smug' ? '(teasing, sarcastic) ' : '')));
-    return `${actor}: ${cue}${prepareTextForTTS(sc.text).ttsText}`;
-  }).join('\n');
+async function fetchSingleLineGeminiAudio(sc, apiKey) {
+  const actor = mapCharToGeminiActor(sc.char);
+  const cue = sc.emotion === "angry" ? "(angry, intense) "
+    : (sc.emotion === "sweat" || sc.emotion === "shocked" ? "(nervous, panicking) "
+    : (sc.emotion === "crying" ? "(sad, emotional) "
+    : (sc.emotion === "smug" ? "(teasing, sarcastic) " : "")));
+  const lineText = `${actor}: ${cue}${prepareTextForTTS(sc.text).ttsText}`;
 
-  let lastErr = 'Gemini TTS quota exceeded';
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    for (let kIdx = 0; kIdx < keysList.length; kIdx++) {
-      const apiKey = keysList[kIdx];
-      setStatus(`🎙️ [Sound Director] Gemini 4-Actor Human Studio ${partLabel} (Key #${kIdx + 1}, Recording all ${scenes.length} lines in 1 take)...`);
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 55000);
-      try {
-        const res = await fetch("/api/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            action: "tts",
-            geminiKey: apiKey,
-            payload: {
-              contents: [{ parts: [{ text: "Perform this Indian Hinglish dialogue naturally like real human voice actors with authentic Hindi pronunciation, pauses, and emotion:\n" + dialogueLines }] }],
-              generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  multiSpeakerVoiceConfig: {
-                    speakerVoiceConfigs: [
-                      { speaker: "MaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
-                      { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
-                    ]
-                  }
-                }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 35000);
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        action: "tts",
+        geminiKey: apiKey,
+        payload: {
+          contents: [{ parts: [{ text: "Speak ONLY this single Indian Hinglish dialogue line naturally with authentic Hindi pronunciation and emotion:\n" + lineText }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              multiSpeakerVoiceConfig: {
+                speakerVoiceConfigs: [
+                  { speaker: "MaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
+                  { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+                ]
               }
             }
-          })
-        });
-        clearTimeout(timer);
-        if (!res.ok) {
-          let errDetail = `HTTP ${res.status}`;
-          try { const eJson = await res.json(); if (eJson.error) errDetail = eJson.error; } catch {}
-          lastErr = `Key #${kIdx + 1}: ${errDetail}`;
-          continue;
+          }
         }
-        const data = await res.json();
-        const b64Audio = data.audioBase64 || data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (!b64Audio) { lastErr = data.error || 'No audio returned'; continue; }
-        const bin = atob(b64Audio);
-        const samples = Math.floor(bin.length / 2);
-        const fullBuf = audioCtx.createBuffer(1, Math.max(100, samples), 24000);
-        const ch = fullBuf.getChannelData(0);
-        for (let i = 0; i < samples; i++) {
-          const lo = bin.charCodeAt(i * 2);
-          const hi = bin.charCodeAt(i * 2 + 1);
-          const val = (hi << 8) | lo;
-          ch[i] = (val >= 0x8000 ? val - 0x10000 : val) / 32768;
-        }
-        if (fullBuf.duration < scenes.length * 0.55) { lastErr = 'Audio truncated'; continue; }
-        return splitAudioBufferByScenes(fullBuf, scenes);
-      } catch (err) {
-        clearTimeout(timer);
-        lastErr = err.message;
-      }
+      })
+    });
+    if (!res.ok) {
+      let errDetail = `HTTP ${res.status}`;
+      try { const eJson = await res.json(); if (eJson.error) errDetail = eJson.error; } catch {}
+      throw new Error(errDetail);
     }
-    if (attempt === 0 && /429|500|503|quota|limit/i.test(lastErr)) {
-      setStatus(`⏳ [Sound Director] Gemini TTS rate limit (429) — waiting 21s for free quota reset...`);
-      await sleep(21000);
-    } else {
-      break;
+    const data = await res.json();
+    const b64Audio = data.audioBase64 || data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (!b64Audio) throw new Error(data.error || "No audio returned");
+    const bin = atob(b64Audio);
+    const samples = Math.floor(bin.length / 2);
+    const buf = audioCtx.createBuffer(1, Math.max(100, samples), 24000);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < samples; i++) {
+      const lo = bin.charCodeAt(i * 2);
+      const hi = bin.charCodeAt(i * 2 + 1);
+      const val = (hi << 8) | lo;
+      ch[i] = (val >= 0x8000 ? val - 0x10000 : val) / 32768;
+    }
+    return trimDeadSilence(buf, false);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = "") {
+  const buffers = new Array(scenes.length).fill(null);
+  let completed = 0;
+  let cursor = 0;
+  let fatalErr = "Gemini TTS failed";
+  const CONCURRENCY = Math.min(4, scenes.length);
+
+  async function worker(workerId) {
+    while (cursor < scenes.length) {
+      const idx = cursor++;
+      const sc = scenes[idx];
+      let gotBuf = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const key = keysList[(idx + attempt + workerId) % keysList.length];
+        try {
+          gotBuf = await fetchSingleLineGeminiAudio(sc, key);
+          break;
+        } catch (err) {
+          fatalErr = err.message;
+          if (/429|quota|limit/i.test(err.message)) {
+            setStatus(`⏳ [Sound Sync] Rate limit — waiting 12s before retry (${idx + 1}/${scenes.length})...`);
+            await sleep(12000);
+          } else {
+            await sleep(600);
+          }
+        }
+      }
+      if (!gotBuf) throw new Error(`Line ${idx + 1} voice failed: ${fatalErr}`);
+      buffers[idx] = gotBuf;
+      completed++;
+      setStatus(`🎯 [100% Sync Voice] Recorded ${partLabel} (${completed}/${scenes.length} exact lines)...`);
     }
   }
-  throw new Error(lastErr);
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, (_, w) => worker(w)));
+  return buffers;
 }
 
 async function runSoundArtistAgent(scenes, partLabel = "") {
@@ -2349,7 +2365,7 @@ function playAudioOnce(audioBuffer, onStartedCallback = null) {
       if (!resolved) {
         resolved = true;
         duckBGM(false);
-        resolve();
+        setTimeout(resolve, 220);
       }
     };
 
