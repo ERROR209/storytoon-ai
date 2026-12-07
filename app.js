@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.9';
+const APP_VERSION = 'v63.0';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1935,43 +1935,34 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
 
 async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = "") {
   const label = provider === "sarvam" ? "Sarvam AI Human Voice" : "Natural Hindi Neural";
-  const keysList = apiKeyInput ? apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean) : [];
-  const buffers = [];
-  for (let i = 0; i < scenes.length; i++) {
-    const isLast = i === scenes.length - 1;
-    setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
-    let audioBuf = null;
-    let lastErr = "TTS failed";
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        audioBuf = await fetchBackendRealisticTTS(scenes[i], provider, isLast);
-        break;
-      } catch (err) {
-        lastErr = err.message;
-        if (attempt < 2) {
-          setStatus(`⏳ [Sound Director] Line ${i + 1} slow/retry (${attempt}/2)...`);
-          await sleep(800);
+  const buffers = new Array(scenes.length).fill(null);
+  let completed = 0;
+  let cursor = 0;
+  const CONCURRENCY = provider === "sarvam" ? 5 : 4;
+
+  async function worker() {
+    while (cursor < scenes.length) {
+      const idx = cursor++;
+      const isLast = idx === scenes.length - 1;
+      let audioBuf = null;
+      let lastErr = "TTS failed";
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          audioBuf = await fetchBackendRealisticTTS(scenes[idx], provider, isLast);
+          break;
+        } catch (err) {
+          lastErr = err.message;
+          if (attempt < 2) await sleep(400);
         }
       }
+      if (!audioBuf) throw new Error(`Line ${idx + 1} (${lastErr})`);
+      buffers[idx] = audioBuf;
+      completed++;
+      setStatus(`⚡ [Fast Sound] ${label} ${partLabel} (${completed}/${scenes.length})...`);
     }
-    if (!audioBuf && provider === "sarvam") {
-      try {
-        setStatus(`🔄 [Sound Director] Line ${i + 1} trying Free Hindi Neural...`);
-        audioBuf = await fetchBackendRealisticTTS(scenes[i], "neural", isLast);
-      } catch {}
-    }
-    if (!audioBuf && keysList.length > 0) {
-      try {
-        setStatus(`🎭 [Sound Director] Line ${i + 1} switching to Gemini Human Voice...`);
-        const gemSlice = await fetchGeminiFullScriptAudio([scenes[i]], keysList, partLabel);
-        if (gemSlice && gemSlice[0]) audioBuf = gemSlice[0];
-      } catch {}
-    }
-    if (!audioBuf) {
-      throw new Error(`Line ${i + 1} voice failed (${lastErr}). Saved progress — click Shoot & Export Current to resume!`);
-    }
-    buffers.push(audioBuf);
   }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, scenes.length) }, () => worker()));
   return buffers;
 }
 
@@ -2059,76 +2050,55 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = '') {
   throw new Error(lastErr);
 }
 
-async function runSoundArtistAgent(scenes, partLabel = '') {
-  setCrewState('sound', 'active');
+async function runSoundArtistAgent(scenes, partLabel = "") {
+  setCrewState("sound", "active");
   const mode = voiceEngineSelect.value;
-  const keysList = apiKeyInput.value.split(',').map(k => k.trim()).filter(Boolean);
-  const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : '';
+  const keysList = apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean);
+  const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
 
-  if (mode === 'sarvam') {
-    if (!sKey) throw new Error('Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo.');
-    const list = await fetchBackendTTSPerScene(scenes, 'sarvam', partLabel);
-    setCrewState('sound', 'done');
+  if (mode === "sarvam") {
+    if (!sKey) throw new Error("Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo.");
+    const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+    setCrewState("sound", "done");
     return list;
   }
 
-  if (mode === "neural" || mode === "edge") {
-    if (sKey) {
-      try {
-        const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
-        setCrewState("sound", "done");
-        return list;
-      } catch (sErr) {
-        setStatus(`🎙️ [Sound Director] Sarvam (${sErr.message}) -> Free Hindi Neural...`);
-      }
-    }
-    try {
-      const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
-      setCrewState("sound", "done");
-      return list;
-    } catch (neuralErr) {
-      if (keysList.length > 0) {
-        setStatus(`🎙️ [Sound Director] Neural (${neuralErr.message}) -> Gemini 4-Actor Studio...`);
-        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
-        setCrewState("sound", "done");
-        return list;
-      }
-      throw neuralErr;
-    }
-  }
-
-  if (mode === 'auto') {
-    if (sKey) {
-      try {
-        const list = await fetchBackendTTSPerScene(scenes, 'sarvam', partLabel);
-        setCrewState('sound', 'done');
-        return list;
-      } catch {}
-    }
+  if (mode === "auto") {
     if (keysList.length > 0) {
       try {
         const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
-        setCrewState('sound', 'done');
+        setCrewState("sound", "done");
         return list;
       } catch (gemErr) {
-        setStatus(`🎙️ [Sound Director] Gemini (${gemErr.message}) -> Natural Neural...`);
+        if (sKey) {
+          setStatus(`⚡ [Sound Director] Switching to Parallel Sarvam AI...`);
+          const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+          setCrewState("sound", "done");
+          return list;
+        }
+        throw gemErr;
       }
     }
-    const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
-    setCrewState('sound', 'done');
-    return list;
+    if (sKey) {
+      const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    }
+    throw new Error("Please enter Gemini API Key or Sarvam AI Key!");
   }
 
-  try {
+  // Default ("neural" / "gemini"): Direct 1-Take Gemini 4-Actor Studio (~5 seconds for entire batch!)
+  if (keysList.length > 0) {
     const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
-    setCrewState('sound', 'done');
-    return list;
-  } catch (gemErr) {
-    setStatus(`🎙️ [Sound Director] Gemini (${gemErr.message}) -> Natural Neural Fallback...`);
-    const list = await fetchBackendTTSPerScene(scenes, 'edge', partLabel);
-    setCrewState('sound', 'done');
+    setCrewState("sound", "done");
     return list;
   }
+  if (sKey) {
+    const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+    setCrewState("sound", "done");
+    return list;
+  }
+  throw new Error("Please enter Gemini API Key or Sarvam AI Key!");
 }
 
 function splitAudioBufferByScenes(fullBuffer, scenes) {
@@ -2343,7 +2313,7 @@ function triggerAutoDownload(blob, filename) {
 async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true, autoSave = false) {
   const litScenes = runContinuityAndCostumeSupervisor(scenes, topicInput.value.trim());
   const partLabel = totalParts > 1 ? `[Part ${partNum}/${totalParts}]` : "";
-  const BATCH_SIZE = 10;
+  const BATCH_SIZE = 16;
 
   setCrewState("sound", "active");
   const allAudio = new Array(litScenes.length).fill(null);
