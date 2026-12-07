@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v62.7';
+const APP_VERSION = 'v62.8';
 const canvas = document.getElementById('stageCanvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.getElementById('canvasWrap');
@@ -1937,13 +1937,30 @@ async function fetchBackendTTSPerScene(scenes, provider = "neural", partLabel = 
   const label = provider === "sarvam" ? "Sarvam AI Human Voice" : "Natural Hindi Neural";
   const buffers = [];
   for (let i = 0; i < scenes.length; i++) {
+    const isLast = i === scenes.length - 1;
     setStatus(`🎙️ [Sound Director] ${label} ${partLabel} (${i + 1}/${scenes.length})...`);
-    try {
-      buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
-    } catch (err) {
-      await sleep(400);
-      buffers.push(await fetchBackendRealisticTTS(scenes[i], provider, i === scenes.length - 1));
+    let audioBuf = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        audioBuf = await fetchBackendRealisticTTS(scenes[i], provider, isLast);
+        break;
+      } catch (err) {
+        if (attempt < 3) {
+          setStatus(`⏳ [Sound Director] Line ${i + 1} slow/retry (${attempt}/3)...`);
+          await sleep(600 * attempt);
+        } else if (provider === "sarvam") {
+          setStatus(`🔄 [Sound Director] Line ${i + 1} switching to Free Hindi Neural backup...`);
+          try {
+            audioBuf = await fetchBackendRealisticTTS(scenes[i], "neural", isLast);
+          } catch {
+            audioBuf = createRecordableFallbackBuffer(scenes[i].text || "", scenes[i].char || "hero");
+          }
+        } else {
+          audioBuf = createRecordableFallbackBuffer(scenes[i].text || "", scenes[i].char || "hero");
+        }
+      }
     }
+    buffers.push(audioBuf);
   }
   return buffers;
 }

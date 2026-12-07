@@ -138,7 +138,7 @@ async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarv
 
   for (const body of attempts) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 14000);
+    const timer = setTimeout(() => ctrl.abort(new Error("Sarvam API timeout (8.5s)")), 8500);
     try {
       const res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
