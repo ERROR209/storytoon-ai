@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.4';
+const APP_VERSION = 'v63.5';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2146,8 +2146,8 @@ async function fetchSingleLineGeminiAudio(sc, apiKey) {
             speechConfig: {
               multiSpeakerVoiceConfig: {
                 speakerVoiceConfigs: [
-                  { speaker: "MaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } },
-                  { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+                  { speaker: "MaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: (document.getElementById("geminiMaleVoice")?.value || "Puck") } } },
+                  { speaker: "FemaleActor", voiceConfig: { prebuiltVoiceConfig: { voiceName: (document.getElementById("geminiFemaleVoice")?.value || "Aoede") } } }
                 ]
               }
             }
@@ -2218,6 +2218,7 @@ async function fetchGeminiFullScriptAudio(scenes, keysList, partLabel = "") {
 }
 
 async function runSoundArtistAgent(scenes, partLabel = "") {
+  const selectedProvider = (document.getElementById("voiceProvider")?.value || "auto").toLowerCase();
   setCrewState("sound", "active");
   const mode = voiceEngineSelect.value;
   const keysList = apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean);
