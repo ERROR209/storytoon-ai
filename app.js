@@ -2232,38 +2232,39 @@ async function runSoundArtistAgent(scenes, partLabel = "") {
   const keysList = apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
 
-  // 1. Free Desi Hindi Neural Pro (/api/tts -> Edge Madhur & Swara)
+  // 1. Free Desi Hindi Neural Pro (Explicitly selected -> stay on Neural/Gemini, never fail on expired Sarvam credits)
   if (mode === "neural") {
     try {
       const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
       setCrewState("sound", "done");
       return list;
-    } catch (e) {
-      if (sKey) {
-        setStatus("⚠️ Neural busy, switching to your Sarvam AI Key...");
-        const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
-        setCrewState("sound", "done");
-        return list;
-      }
+    } catch (neuralErr) {
       if (keysList.length > 0) {
         setStatus("⚠️ Neural busy, switching to Gemini Studio...");
         const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
         setCrewState("sound", "done");
         return list;
       }
-      throw e;
+      throw neuralErr;
     }
   }
 
-  // 2. Sarvam AI Bulbul v3
+  // 2. Sarvam AI Bulbul v3 (Auto-fallback to Free Neural if Sarvam credits run out)
   if (mode === "sarvam") {
     if (!sKey) throw new Error("Sarvam AI Key khali hai! Upar Sarvam AI Key box mein key dalo.");
-    const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
-    setCrewState("sound", "done");
-    return list;
+    try {
+      const list = await fetchBackendTTSPerScene(scenes, "sarvam", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    } catch (sarvamErr) {
+      setStatus("⚠️ Sarvam credits/error (" + sarvamErr.message + "), switching to Free Neural...");
+      const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
+      setCrewState("sound", "done");
+      return list;
+    }
   }
 
-  // 3. Gemini 4-Actor Studio (ONLY when explicitly selected)
+  // 3. Gemini 4-Actor Studio
   if (mode === "gemini") {
     if (!keysList.length) throw new Error("Gemini API Key khali hai! Upar Gemini API Key dalo.");
     const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
@@ -2278,7 +2279,7 @@ async function runSoundArtistAgent(scenes, partLabel = "") {
       setCrewState("sound", "done");
       return list;
     } catch (e) {
-      setStatus("⚠️ Sarvam failed, switching to Free Desi Neural...");
+      setStatus("⚠️ Sarvam unavailable, switching to Free Desi Neural...");
     }
   }
   try {
