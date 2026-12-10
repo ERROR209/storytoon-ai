@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.7';
+const APP_VERSION = 'v63.8';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -77,7 +77,7 @@ const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\
 
 const randomTopics = [
   "Grandfather Paradox kya hota hai — agar koi past mein jaakar apne dada ji ko rok de toh kya hoga?",
-  "Office mein boss ki chugli karte waqt peeche khud boss khada tha",
+  "Office mein Naya Topic karte waqt peeche khud boss khada tha",
   "Black Hole ke andar samay (time) dheema kyun ho jaata hai?",
   "Cafe date par bill aaya 5000 aur dost ne bola mera wallet ghar reh gaya",
   "Middle class ghar mein jab papa ko bina bataye naya phone kharid lo",
@@ -298,7 +298,7 @@ formatSelect.addEventListener('change', applyFormat);
 applyFormat();
 
 const DEMO_SCRIPT = [
-  { char: "bro", cast: ["hero", "bro"], reactions: { hero: "sweat", bro: "smug" }, emotion: "smug", otherEmotion: "sweat", gesture: "point", shot: "normal", location: "office", lighting: "pastel", punch: "Boss Ki Chugli", prop: "none", sfx: "none", text: "Bhai ye boss khud ko bahut bada tees maar khan samajhta hai, par ek number ka kanjoos hai!" },
+  { char: "bro", cast: ["hero", "bro"], reactions: { hero: "sweat", bro: "smug" }, emotion: "smug", otherEmotion: "sweat", gesture: "point", shot: "normal", location: "office", lighting: "pastel", punch: "Naya Topic", prop: "none", sfx: "none", text: "Bhai ye boss khud ko bahut bada tees maar khan samajhta hai, par ek number ka kanjoos hai!" },
   { char: "hero", cast: ["hero", "bro"], reactions: { hero: "smug", bro: "smug" }, emotion: "smug", otherEmotion: "smug", gesture: "explain", shot: "in", location: "office", lighting: "pastel", punch: "Full Attitude", prop: "none", sfx: "none", text: "Sahi bola bhai, agar aaj samne aa gaya na toh seedha uske muh par bol dunga!" },
   { char: "villain", cast: ["hero", "bro", "villain"], reactions: { hero: "sweat", bro: "shocked", villain: "angry" }, emotion: "angry", otherEmotion: "sweat", gesture: "point", shot: "wide", location: "office", lighting: "dramatic", punch: "Boss Entry!", prop: "none", sfx: "boom", text: "Achha beta! Chalo aaj mera muh samne hai, ab bol kya bolna chahta tha?" },
   { char: "hero", cast: ["hero", "bro", "villain"], reactions: { hero: "sweat", bro: "sweat", villain: "angry" }, emotion: "sweat", otherEmotion: "angry", gesture: "facepalm", shot: "wide", location: "office", lighting: "dramatic", punch: "Lag Gayi", prop: "none", sfx: "gasp", text: "S-Sorry sir! Hum toh aapki tareef kar rahe the ki aap kitne mehnati hain!" }
