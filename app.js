@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.8';
+const APP_VERSION = 'v63.9';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -1856,8 +1856,8 @@ function renderLoop() {
         sqSum += v * v;
       }
       const rms = Math.sqrt(sqSum / timeDomainArray.length);
-      const targetOpen = rms > 0.014 ? Math.min(1, (rms - 0.014) * 9.5) : 0;
-      const smoothFactor = targetOpen > smoothedMouth ? 0.42 : 0.28;
+      const targetOpen = rms > 0.010 ? Math.min(1, 0.18 + (rms - 0.010) * 8.5) : 0;
+      const smoothFactor = targetOpen > smoothedMouth ? 0.36 : 0.22;
       smoothedMouth += (targetOpen - smoothedMouth) * smoothFactor;
       mouthOpen = smoothedMouth;
     } else {
@@ -2349,7 +2349,7 @@ function extractSubBuffer(srcBuffer, startSample, endSample) {
   return sub;
 }
 
-function playAudioOnce(audioBuffer, onStartedCallback = null) {
+function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (currentScene && currentScene.char) || 'hero') {
   initAudio();
   const safeBuf = (audioBuffer && audioBuffer.sampleRate) ? audioBuffer : createRecordableFallbackBuffer('Haan bhai', 'hero');
   return new Promise((resolve) => {
@@ -2371,8 +2371,33 @@ function playAudioOnce(audioBuffer, onStartedCallback = null) {
     let resolved = false;
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
-    source.detune.value = 0;
-    source.playbackRate.value = 1.0;
+
+    // Distinct Studio Vocal Filter per Character (Pitch + EQ Tone Shaping)
+    const charFX = {
+      hero:    { detune: -35,  rate: 1.00, lowGain: 4.5,  highFreq: 2600, highGain: 2.0 },
+      bro:     { detune: 115,  rate: 1.03, lowGain: -3.5, highFreq: 3200, highGain: 5.5 },
+      villain: { detune: -180, rate: 0.96, lowGain: 8.0,  highFreq: 1900, highGain: -2.0 },
+      npc:     { detune: -75,  rate: 0.99, lowGain: 2.0,  highFreq: 2400, highGain: 1.0 },
+      gf:      { detune: 55,   rate: 1.02, lowGain: -1.5, highFreq: 3400, highGain: 4.0 },
+      gf2:     { detune: 95,   rate: 1.03, lowGain: -2.5, highFreq: 3600, highGain: 5.0 },
+      sister:  { detune: 140,  rate: 1.04, lowGain: -4.0, highFreq: 3800, highGain: 6.0 },
+      mom:     { detune: -90,  rate: 0.97, lowGain: 5.0,  highFreq: 2100, highGain: 0.5 },
+      bhabhi:  { detune: -20,  rate: 1.00, lowGain: 2.5,  highFreq: 2800, highGain: 2.5 }
+    };
+    const fx = charFX[charRole] || charFX.hero;
+    source.detune.value = fx.detune;
+    source.playbackRate.value = fx.rate;
+
+    const lowShelf = audioCtx.createBiquadFilter();
+    lowShelf.type = "lowshelf";
+    lowShelf.frequency.value = 190;
+    lowShelf.gain.value = fx.lowGain;
+
+    const presencePeak = audioCtx.createBiquadFilter();
+    presencePeak.type = "peaking";
+    presencePeak.frequency.value = fx.highFreq;
+    presencePeak.Q.value = 1.4;
+    presencePeak.gain.value = fx.highGain;
 
     const voiceComp = audioCtx.createDynamicsCompressor();
     voiceComp.threshold.value = -18;
@@ -2380,10 +2405,13 @@ function playAudioOnce(audioBuffer, onStartedCallback = null) {
     voiceComp.ratio.value = 3.5;
     voiceComp.attack.value = 0.005;
     voiceComp.release.value = 0.12;
-    const voiceBoost = audioCtx.createGain();
-    voiceBoost.gain.value = 1.22;
 
-    source.connect(voiceComp);
+    const voiceBoost = audioCtx.createGain();
+    voiceBoost.gain.value = 1.26;
+
+    source.connect(lowShelf);
+    lowShelf.connect(presencePeak);
+    presencePeak.connect(voiceComp);
     voiceComp.connect(voiceBoost);
     voiceBoost.connect(analyser);
     analyser.connect(audioCtx.destination);
@@ -2590,7 +2618,7 @@ async function renderSinglePart(scenes, partNum, totalParts, recordVideo = true,
       sceneStartTime = performance.now();
       playSFX(sc.sfx);
       if (prepareTextForTTS(sc.text).hasCensor) setTimeout(playCensorBeep, 350);
-    });
+    }, sc.char);
   }
 
   stopAdaptiveBGM();
