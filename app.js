@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.10';
+const APP_VERSION = 'v63.11';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2232,21 +2232,11 @@ async function runSoundArtistAgent(scenes, partLabel = "") {
   const keysList = apiKeyInput.value.split(",").map(k => k.trim()).filter(Boolean);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : "";
 
-  // 1. Free Desi Hindi Neural Pro (Explicitly selected -> stay on Neural/Gemini, never fail on expired Sarvam credits)
+  // 1. Free Desi Hindi Neural Pro (100% Unlimited — NEVER falls back to Gemini 10/day quota limit!)
   if (mode === "neural") {
-    try {
-      const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
-      setCrewState("sound", "done");
-      return list;
-    } catch (neuralErr) {
-      if (keysList.length > 0) {
-        setStatus("⚠️ Neural busy, switching to Gemini Studio...");
-        const list = await fetchGeminiFullScriptAudio(scenes, keysList, partLabel);
-        setCrewState("sound", "done");
-        return list;
-      }
-      throw neuralErr;
-    }
+    const list = await fetchBackendTTSPerScene(scenes, "neural", partLabel);
+    setCrewState("sound", "done");
+    return list;
   }
 
   // 2. Sarvam AI Bulbul v3 (Auto-fallback to Free Neural if Sarvam credits run out)
@@ -2375,15 +2365,15 @@ function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (curren
 
     // Distinct Studio Vocal Filter per Character (Pitch + EQ Tone Shaping)
     const charFX = {
-      hero:    { detune: -35,  rate: 1.00, lowGain: 4.5,  highFreq: 2600, highGain: 2.0 },
-      bro:     { detune: 115,  rate: 1.03, lowGain: -3.5, highFreq: 3200, highGain: 5.5 },
-      villain: { detune: -180, rate: 0.96, lowGain: 8.0,  highFreq: 1900, highGain: -2.0 },
-      npc:     { detune: -75,  rate: 0.99, lowGain: 2.0,  highFreq: 2400, highGain: 1.0 },
-      gf:      { detune: 55,   rate: 1.02, lowGain: -1.5, highFreq: 3400, highGain: 4.0 },
-      gf2:     { detune: 95,   rate: 1.03, lowGain: -2.5, highFreq: 3600, highGain: 5.0 },
-      sister:  { detune: 140,  rate: 1.04, lowGain: -4.0, highFreq: 3800, highGain: 6.0 },
-      mom:     { detune: -90,  rate: 0.97, lowGain: 5.0,  highFreq: 2100, highGain: 0.5 },
-      bhabhi:  { detune: -20,  rate: 1.00, lowGain: 2.5,  highFreq: 2800, highGain: 2.5 }
+      hero:    { detune: -480, rate: 1.02, lowGain: 9.0,  highFreq: 2300, highGain: 1.5 },
+      bro:     { detune: -310, rate: 1.08, lowGain: 4.5,  highFreq: 3100, highGain: 4.5 },
+      villain: { detune: -620, rate: 0.97, lowGain: 12.0, highFreq: 1800, highGain: -3.0 },
+      npc:     { detune: -410, rate: 1.01, lowGain: 6.5,  highFreq: 2500, highGain: 1.0 },
+      gf:      { detune: 40,   rate: 1.04, lowGain: -2.0, highFreq: 3400, highGain: 4.5 },
+      gf2:     { detune: 110,  rate: 1.06, lowGain: -3.0, highFreq: 3600, highGain: 5.5 },
+      sister:  { detune: 170,  rate: 1.08, lowGain: -4.5, highFreq: 3800, highGain: 6.5 },
+      mom:     { detune: -110, rate: 0.98, lowGain: 4.0,  highFreq: 2100, highGain: 0.5 },
+      bhabhi:  { detune: -35,  rate: 1.01, lowGain: 2.0,  highFreq: 2800, highGain: 2.5 }
     };
     const fx = charFX[charRole] || charFX.hero;
     source.detune.value = fx.detune;

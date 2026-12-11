@@ -1,5 +1,3 @@
-const { Communicate } = require('edge-tts-universal');
-
 function fixHinglishPronunciation(text) {
   return String(text || '')
     .replace(/स्पेसिटाइम/g, 'स्पेस टाइम')
@@ -21,59 +19,77 @@ function fixHinglishPronunciation(text) {
     .trim();
 }
 
-function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
-  // Distinct primary + backup neural voices per character (NEVER falls back to female for male roles!)
-  const map = {
-    hero:    { voice: 'hi-IN-MadhurNeural',  backupVoice: 'en-IN-PrabhatNeural', pitch: '+0Hz',  rate: '+2%' },
-    bro:     { voice: 'en-IN-PrabhatNeural', backupVoice: 'hi-IN-MadhurNeural',  pitch: '+14Hz', rate: '+9%' },
-    villain: { voice: 'hi-IN-MadhurNeural',  backupVoice: 'en-IN-PrabhatNeural', pitch: '-16Hz', rate: '-6%' },
-    npc:     { voice: 'en-IN-PrabhatNeural', backupVoice: 'hi-IN-MadhurNeural',  pitch: '-6Hz',  rate: '+0%' },
-    gf:      { voice: 'hi-IN-SwaraNeural',   backupVoice: 'en-IN-NeerjaNeural',  pitch: '+6Hz',  rate: '+5%' },
-    gf2:     { voice: 'en-IN-NeerjaNeural',  backupVoice: 'hi-IN-SwaraNeural',   pitch: '+10Hz', rate: '+7%' },
-    sister:  { voice: 'hi-IN-SwaraNeural',   backupVoice: 'en-IN-NeerjaNeural',  pitch: '+15Hz', rate: '+10%' },
-    mom:     { voice: 'hi-IN-SwaraNeural',   backupVoice: 'en-IN-NeerjaNeural',  pitch: '-9Hz',  rate: '-4%' },
-    bhabhi:  { voice: 'en-IN-NeerjaNeural',  backupVoice: 'hi-IN-SwaraNeural',   pitch: '-2Hz',  rate: '+2%' }
-  };
-
-  const base = { ...(map[char] || map.hero) };
-  let pitchNum = parseInt(base.pitch, 10) || 0;
-  let rateNum = parseInt(base.rate, 10) || 0;
-
-  if (emotion === 'angry') { pitchNum += 4; rateNum += 8; }
-  else if (emotion === 'shocked' || emotion === 'sweat') { pitchNum += 8; rateNum += 9; }
-  else if (emotion === 'smug') { pitchNum += 2; rateNum -= 3; }
-  else if (emotion === 'crying') { pitchNum -= 5; rateNum -= 8; }
-
-  return {
-    voice: base.voice,
-    backupVoice: base.backupVoice,
-    pitch: `${pitchNum >= 0 ? '+' : ''}${pitchNum}Hz`,
-    rate: `${rateNum >= 0 ? '+' : ''}${rateNum}%`
-  };
+function isFemaleRole(char = 'hero') {
+  return ['mom', 'bhabhi', 'gf', 'gf2', 'sister'].includes(char);
 }
 
-async function runEdgePlain(text, voice, pitch, rate, timeoutMs = 6500) {
-  return new Promise(async (resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Edge TTS timeout')), timeoutMs);
-    try {
-      const comm = new Communicate(text, { voice, pitch, rate });
-      const chunks = [];
-      for await (const msg of comm.stream()) {
-        if (msg.type === 'audio' && msg.data) chunks.push(Buffer.from(msg.data));
+// Split long text into <=180 char chunks on punctuation so free TTS never truncates or fails
+function splitIntoSafeChunks(text, maxLen = 180) {
+  const clean = String(text || '').trim();
+  if (clean.length <= maxLen) return [clean];
+  const parts = clean.split(/(?<=[।?!.,])\s+/);
+  const chunks = [];
+  let cur = '';
+  for (const p of parts) {
+    if ((cur + ' ' + p).trim().length <= maxLen) {
+      cur = (cur + ' ' + p).trim();
+    } else {
+      if (cur) chunks.push(cur);
+      if (p.length <= maxLen) {
+        cur = p;
+      } else {
+        for (let i = 0; i < p.length; i += maxLen) {
+          chunks.push(p.slice(i, i + maxLen));
+        }
+        cur = '';
       }
-      clearTimeout(timer);
-      if (chunks.length === 0) return reject(new Error('Empty audio stream'));
-      resolve(Buffer.concat(chunks));
-    } catch (err) {
-      clearTimeout(timer);
-      reject(err);
     }
-  });
+  }
+  if (cur) chunks.push(cur);
+  return chunks.filter(Boolean);
+}
+
+async function fetchSingleTTSChunk(chunkText, lang = 'hi') {
+  const urls = [
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${lang}&q=${encodeURIComponent(chunkText)}`,
+    `https://translate.google.com/translate_tts?ie=UTF-8&total=1&idx=0&textlen=${chunkText.length}&client=tw-ob&q=${encodeURIComponent(chunkText)}&tl=${lang}`
+  ];
+  for (const url of urls) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      const res = await fetch(url, {
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+          'Referer': 'https://translate.google.com/'
+        }
+      });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 350) return buf;
+    } catch {} finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error('TTS chunk mirror busy');
+}
+
+async function synthesizeUnlimitedHindiTTS(text, char = 'hero') {
+  const chunks = splitIntoSafeChunks(text, 175);
+  // Use 'hi' for Hindi/Devanagari and 'en-IN' for Bro/NPC when Hinglish-heavy for natural contrast
+  const lang = (char === 'bro' && !/[\u0900-\u097F]/.test(text)) ? 'en-IN' : 'hi';
+  const buffers = [];
+  for (const ch of chunks) {
+    const b = await fetchSingleTTSChunk(ch, lang);
+    buffers.push(b);
+  }
+  return Buffer.concat(buffers);
 }
 
 async function synthesizeSarvamTTS(text, char = 'hero', emotion = 'normal', sarvamKey = '', ttsHindi = '') {
   if (!sarvamKey) throw new Error('Missing Sarvam API key');
-  const fem = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'].includes(char);
+  const fem = isFemaleRole(char);
   const v3Map = {
     mom: 'pooja', bhabhi: 'kavya', sister: 'neha', gf: 'priya', gf2: 'ritu',
     hero: 'shubh', bro: 'aditya', villain: 'rahul', npc: 'amit'
@@ -123,19 +139,9 @@ module.exports = async (req, res) => {
 
     const baseLine = (ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : text.trim();
     const cleanedLine = fixHinglishPronunciation(baseLine);
-    const cfg = getCharacterVoiceConfig(char, emotion);
-
-    // 1. Primary gender-locked neural voice
-    try {
-      const buf = await runEdgePlain(cleanedLine, cfg.voice, cfg.pitch, cfg.rate, 6500);
-      res.setHeader('Content-Type', 'audio/mpeg');
-      return res.status(200).send(buf);
-    } catch {}
-
-    // 2. Same-gender backup neural voice (NEVER switches male to female!)
-    const backupBuf = await runEdgePlain(cleanedLine, cfg.backupVoice, cfg.pitch, cfg.rate, 6500);
+    const mp3Buf = await synthesizeUnlimitedHindiTTS(cleanedLine, char);
     res.setHeader('Content-Type', 'audio/mpeg');
-    return res.status(200).send(backupBuf);
+    return res.status(200).send(mp3Buf);
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
