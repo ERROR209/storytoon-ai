@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.12';
+const APP_VERSION = 'v63.13';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2363,46 +2363,64 @@ function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (curren
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
 
-    // Distinct Studio Vocal Filter per Character (Pitch + EQ Tone Shaping)
+    // Real Multi-Band Vocal Tract Formant & Chest Filter (Converts female TTS into natural Male vs Female voices)
     const charFX = {
-      hero:    { detune: -165, rate: 1.04, lowGain: 6.0,  highFreq: 2600, highGain: 2.5 },
-      bro:     { detune: -65,  rate: 1.09, lowGain: 2.0,  highFreq: 3200, highGain: 4.5 },
-      villain: { detune: -240, rate: 0.98, lowGain: 8.5,  highFreq: 2000, highGain: -1.5 },
-      npc:     { detune: -120, rate: 1.02, lowGain: 4.0,  highFreq: 2500, highGain: 1.5 },
-      gf:      { detune: 35,   rate: 1.04, lowGain: -1.5, highFreq: 3400, highGain: 3.5 },
-      gf2:     { detune: 85,   rate: 1.05, lowGain: -2.5, highFreq: 3600, highGain: 4.5 },
-      sister:  { detune: 130,  rate: 1.07, lowGain: -3.5, highFreq: 3800, highGain: 5.5 },
-      mom:     { detune: -85,  rate: 0.99, lowGain: 3.5,  highFreq: 2200, highGain: 0.5 },
-      bhabhi:  { detune: -25,  rate: 1.01, lowGain: 1.5,  highFreq: 2800, highGain: 2.0 }
+      hero:    { detune: -310, rate: 1.03, chestFreq: 135, chestGain: 8.5,  formantCutFreq: 950,  formantCutGain: -6.5, clarityFreq: 2200, clarityGain: 2.5,  lpfFreq: 4600 },
+      bro:     { detune: -215, rate: 1.09, chestFreq: 165, chestGain: 6.0,  formantCutFreq: 1050, formantCutGain: -4.5, clarityFreq: 2650, clarityGain: 4.0,  lpfFreq: 5400 },
+      villain: { detune: -395, rate: 0.98, chestFreq: 115, chestGain: 11.0, formantCutFreq: 900,  formantCutGain: -8.0, clarityFreq: 1850, clarityGain: 1.5,  lpfFreq: 3800 },
+      npc:     { detune: -265, rate: 1.02, chestFreq: 150, chestGain: 7.0,  formantCutFreq: 980,  formantCutGain: -5.5, clarityFreq: 2300, clarityGain: 2.0,  lpfFreq: 4800 },
+      gf:      { detune: 25,   rate: 1.04, chestFreq: 220, chestGain: 1.5,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3100, clarityGain: 3.5,  lpfFreq: 7500 },
+      gf2:     { detune: 75,   rate: 1.05, chestFreq: 240, chestGain: 0.5,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3400, clarityGain: 4.5,  lpfFreq: 8000 },
+      sister:  { detune: 120,  rate: 1.07, chestFreq: 250, chestGain: -1.0, formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3600, clarityGain: 5.0,  lpfFreq: 8500 },
+      mom:     { detune: -75,  rate: 0.99, chestFreq: 195, chestGain: 4.0,  formantCutFreq: 950,  formantCutGain: -2.0, clarityFreq: 2400, clarityGain: 1.5,  lpfFreq: 5800 },
+      bhabhi:  { detune: -20,  rate: 1.01, chestFreq: 210, chestGain: 2.5,  formantCutFreq: 900,  formantCutGain: -1.0, clarityFreq: 2750, clarityGain: 2.5,  lpfFreq: 6800 }
     };
     const fx = charFX[charRole] || charFX.hero;
     source.detune.value = fx.detune;
     source.playbackRate.value = fx.rate;
 
-    const lowShelf = audioCtx.createBiquadFilter();
-    lowShelf.type = "lowshelf";
-    lowShelf.frequency.value = 190;
-    lowShelf.gain.value = fx.lowGain;
+    // 1. Male/Female Chest Resonance
+    const chestShelf = audioCtx.createBiquadFilter();
+    chestShelf.type = "lowshelf";
+    chestShelf.frequency.value = fx.chestFreq;
+    chestShelf.gain.value = fx.chestGain;
 
-    const presencePeak = audioCtx.createBiquadFilter();
-    presencePeak.type = "peaking";
-    presencePeak.frequency.value = fx.highFreq;
-    presencePeak.Q.value = 1.4;
-    presencePeak.gain.value = fx.highGain;
+    // 2. Vocal Tract Formant Shift (Removes female throat resonance on male characters)
+    const formantDip = audioCtx.createBiquadFilter();
+    formantDip.type = "peaking";
+    formantDip.frequency.value = fx.formantCutFreq;
+    formantDip.Q.value = 1.6;
+    formantDip.gain.value = fx.formantCutGain;
 
+    // 3. Speech Clarity & Word Punch
+    const clarityPeak = audioCtx.createBiquadFilter();
+    clarityPeak.type = "peaking";
+    clarityPeak.frequency.value = fx.clarityFreq;
+    clarityPeak.Q.value = 1.3;
+    clarityPeak.gain.value = fx.clarityGain;
+
+    // 4. High-Frequency Breathiness Roll-off (Prevents feminine hiss on shifted male voices)
+    const timbreLPF = audioCtx.createBiquadFilter();
+    timbreLPF.type = "lowpass";
+    timbreLPF.frequency.value = fx.lpfFreq;
+    timbreLPF.Q.value = 0.7;
+
+    // 5. Studio Broadcast Limiter / Compressor
     const voiceComp = audioCtx.createDynamicsCompressor();
-    voiceComp.threshold.value = -18;
-    voiceComp.knee.value = 12;
-    voiceComp.ratio.value = 3.5;
-    voiceComp.attack.value = 0.005;
-    voiceComp.release.value = 0.12;
+    voiceComp.threshold.value = -16;
+    voiceComp.knee.value = 10;
+    voiceComp.ratio.value = 4.0;
+    voiceComp.attack.value = 0.004;
+    voiceComp.release.value = 0.11;
 
     const voiceBoost = audioCtx.createGain();
-    voiceBoost.gain.value = 1.26;
+    voiceBoost.gain.value = 1.35;
 
-    source.connect(lowShelf);
-    lowShelf.connect(presencePeak);
-    presencePeak.connect(voiceComp);
+    source.connect(chestShelf);
+    chestShelf.connect(formantDip);
+    formantDip.connect(clarityPeak);
+    clarityPeak.connect(timbreLPF);
+    timbreLPF.connect(voiceComp);
     voiceComp.connect(voiceBoost);
     voiceBoost.connect(analyser);
     analyser.connect(audioCtx.destination);
