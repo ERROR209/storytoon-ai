@@ -2087,6 +2087,31 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
       }
     } catch {}
   }
+  if (provider === "neural") {
+    try {
+      const lCtrl = new AbortController();
+      const lTimer = setTimeout(() => lCtrl.abort(), 8000);
+      const lRes = await fetch("http://127.0.0.1:5050/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: lCtrl.signal,
+        body: JSON.stringify({
+          text: prepareTextForTTS(scene.text).ttsText,
+          ttsHindi: scene.ttsText ? prepareTextForTTS(scene.ttsText).ttsText : "",
+          char: scene.char,
+          emotion: scene.emotion || "normal"
+        })
+      });
+      clearTimeout(lTimer);
+      if (lRes.ok) {
+        const lArr = await lRes.arrayBuffer();
+        if (lArr.byteLength > 600) {
+          const dec = await audioCtx.decodeAudioData(lArr);
+          return trimDeadSilence(dec, isLast);
+        }
+      }
+    } catch {}
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
   const sKey = sarvamKeyInput ? sarvamKeyInput.value.trim() : '';
