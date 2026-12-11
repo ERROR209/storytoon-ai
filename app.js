@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.13';
+const APP_VERSION = 'v64.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -576,7 +576,7 @@ Return ONLY a JSON object:
     "hero": "Speaks naturally without repeating 'Bhai'; varies sentence starters (Suno, Dekho, Achha soch, Matlab)",
     "bro": "Reacts with natural expressions (Sach mein?, Kya baat kar raha hai, Ek minute, Haan par) instead of starting lines with 'Bhai'"
   },
-  "primaryLocation": "${isEdu ? 'lab' : 'room'}",
+  "primaryLocation": "${inferTopicLocation(topic) || 'room'}",
   "acts": [
     "Act 1: Hook & introduce the exact topic directly",
     "Act 2: Core concept / conflict unfolds with concrete example",
@@ -720,7 +720,8 @@ Return ONLY a JSON array: [{"idx":0,"shot":"normal","gesture":"explain","prop":"
 
 function inferTopicLocation(topicText) {
   const t = (topicText || '').toLowerCase();
-  if (/paradox|time\s*machine|quantum|physics|science|experiment|lab|scientist|black\s*hole|universe|space|theory|ai\b|robot/.test(t)) return 'lab';
+  if (/exam|padhai|topper|marks|result|syllabus|notes|fail|pass|homework|assignment|hostel|study/.test(t)) return 'room';
+  if (/paradox|time\s*machine|quantum|physics|experiment|lab\b|scientist|black\s*hole|universe|space|wormhole|relativity/.test(t)) return 'lab';
   if (/club|nightclub|disco|dj|bar|tequila/.test(t)) return 'club';
   if (/hotel|suite|resort|oyo|bedroom/.test(t)) return 'hotel';
   if (/cafe|coffee|restaurant|date|dinner|lunch|bill|waiter/.test(t)) return 'cafe';
@@ -1763,76 +1764,91 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
   ctx.restore(); // character root
 }
 
+let currentLineDurationSec = 3.2;
 function drawCleanSubtitlesAndPunch(text, char, punchText) {
   const W = canvas.width, H = canvas.height;
   const cleanPunch = sanitizePunchText(punchText);
+  const elapsed = Math.max(0, (performance.now() - sceneStartTime) / 1000);
 
   if (cleanPunch) {
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = '900 30px system-ui, -apple-system, sans-serif';
-    const pw = Math.min(W - 80, ctx.measureText(cleanPunch).width + 44);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect((W - pw) * 0.5, H * 0.08, pw, 48, 14); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fef08a';
-    ctx.fillText(cleanPunch, W * 0.5, H * 0.08 + 33);
+    ctx.textAlign = "center";
+    ctx.font = "900 30px system-ui, -apple-system, sans-serif";
+    const pw = Math.min(W - 70, ctx.measureText(cleanPunch).width + 48);
+    const popScale = elapsed < 0.25 ? (0.85 + (elapsed / 0.25) * 0.15) : 1;
+    ctx.translate(W * 0.5, H * 0.08 + 24);
+    ctx.scale(popScale, popScale);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-pw * 0.5, -24, pw, 48, 14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(cleanPunch, 0, 9);
     ctx.restore();
   }
 
-  const clean = String(text || '').trim();
+  const clean = String(text || "").trim();
   if (!clean) return;
   const speakerColors = {
-    hero: '#60a5fa',
-    bro: '#fbbf24',
-    villain: '#f87171',
-    mom: '#f472b6',
-    bhabhi: '#c084fc',
-    gf: '#fb7185',
-    gf2: '#e879f9',
-    sister: '#38bdf8',
-    npc: '#34d399'
+    hero: "#60a5fa", bro: "#fbbf24", villain: "#f87171", mom: "#f472b6",
+    bhabhi: "#c084fc", gf: "#fb7185", gf2: "#e879f9", sister: "#38bdf8", npc: "#34d399"
   };
 
   ctx.save();
-  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-
+  ctx.font = "800 28px system-ui, -apple-system, sans-serif";
   const words = clean.split(/\s+/);
-  const lines = [];
-  let line = '';
-  const maxLineW = W - 100;
-  for (let n = 0; n < words.length; n++) {
-    const test = line + words[n] + ' ';
-    if (ctx.measureText(test).width > maxLineW && n > 0) {
-      lines.push(line.trim());
-      line = words[n] + ' ';
-    } else {
-      line = test;
-    }
-  }
-  if (line.trim()) lines.push(line.trim());
+  const activeWordIdx = Math.min(words.length - 1, Math.floor((elapsed / Math.max(0.8, currentLineDurationSec * 0.92)) * words.length));
 
-  const lineH = 35;
+  const lines = [];
+  let curLine = [];
+  let curW = 0;
+  const maxLineW = W - 96;
+  const spaceW = ctx.measureText(" ").width;
+
+  words.forEach((w, idx) => {
+    const ww = ctx.measureText(w).width;
+    if (curW + ww > maxLineW && curLine.length > 0) {
+      lines.push(curLine);
+      curLine = [{ w, idx, ww }];
+      curW = ww + spaceW;
+    } else {
+      curLine.push({ w, idx, ww });
+      curW += ww + spaceW;
+    }
+  });
+  if (curLine.length) lines.push(curLine);
+
+  const lineH = 38;
   const boxH = lines.length * lineH + 26;
-  const boxW = Math.min(W - 44, Math.max(...lines.map(l => ctx.measureText(l).width)) + 50);
+  const widest = Math.max(...lines.map(ln => ln.reduce((acc, item) => acc + item.ww + spaceW, -spaceW)));
+  const boxW = Math.min(W - 40, widest + 52);
   const boxX = (W - boxW) * 0.5;
   const boxY = H - boxH - 36;
 
-  ctx.fillStyle = 'rgba(10, 15, 28, 0.88)';
-  ctx.strokeStyle = speakerColors[char] || '#38bdf8';
+  ctx.fillStyle = "rgba(8, 12, 24, 0.90)";
+  ctx.strokeStyle = speakerColors[char] || "#38bdf8";
   ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
-  ctx.fill();
-  ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 16); ctx.fill(); ctx.stroke();
 
-  for (let i = 0; i < lines.length; i++) {
-    const ty = boxY + 35 + i * lineH;
-    ctx.fillStyle = i === lines.length - 1 ? '#fef08a' : '#ffffff';
-    ctx.fillText(lines[i], W * 0.5, ty);
-  }
+  ctx.textAlign = "left";
+  lines.forEach((ln, li) => {
+    const lineWidth = ln.reduce((acc, item) => acc + item.ww + spaceW, -spaceW);
+    let drawX = (W - lineWidth) * 0.5;
+    const drawY = boxY + 37 + li * lineH;
+    ln.forEach((item) => {
+      if (item.idx === activeWordIdx && isSpeakingNow) {
+        ctx.fillStyle = "rgba(250, 204, 21, 0.24)";
+        ctx.beginPath(); ctx.roundRect(drawX - 4, drawY - 26, item.ww + 8, 32, 7); ctx.fill();
+        ctx.fillStyle = "#fde047";
+      } else if (item.idx < activeWordIdx) {
+        ctx.fillStyle = "#f8fafc";
+      } else {
+        ctx.fillStyle = "#cbd5e1";
+      }
+      ctx.fillText(item.w, drawX, drawY);
+      drawX += item.ww + spaceW;
+    });
+  });
   ctx.restore();
 }
 
@@ -2362,18 +2378,19 @@ function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (curren
     let resolved = false;
     const source = audioCtx.createBufferSource();
     source.buffer = safeBuf;
+    currentLineDurationSec = safeBuf.duration || 3.0;
 
     // Real Multi-Band Vocal Tract Formant & Chest Filter (Converts female TTS into natural Male vs Female voices)
     const charFX = {
-      hero:    { detune: -310, rate: 1.03, chestFreq: 135, chestGain: 8.5,  formantCutFreq: 950,  formantCutGain: -6.5, clarityFreq: 2200, clarityGain: 2.5,  lpfFreq: 4600 },
-      bro:     { detune: -215, rate: 1.09, chestFreq: 165, chestGain: 6.0,  formantCutFreq: 1050, formantCutGain: -4.5, clarityFreq: 2650, clarityGain: 4.0,  lpfFreq: 5400 },
-      villain: { detune: -395, rate: 0.98, chestFreq: 115, chestGain: 11.0, formantCutFreq: 900,  formantCutGain: -8.0, clarityFreq: 1850, clarityGain: 1.5,  lpfFreq: 3800 },
-      npc:     { detune: -265, rate: 1.02, chestFreq: 150, chestGain: 7.0,  formantCutFreq: 980,  formantCutGain: -5.5, clarityFreq: 2300, clarityGain: 2.0,  lpfFreq: 4800 },
-      gf:      { detune: 25,   rate: 1.04, chestFreq: 220, chestGain: 1.5,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3100, clarityGain: 3.5,  lpfFreq: 7500 },
-      gf2:     { detune: 75,   rate: 1.05, chestFreq: 240, chestGain: 0.5,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3400, clarityGain: 4.5,  lpfFreq: 8000 },
-      sister:  { detune: 120,  rate: 1.07, chestFreq: 250, chestGain: -1.0, formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3600, clarityGain: 5.0,  lpfFreq: 8500 },
-      mom:     { detune: -75,  rate: 0.99, chestFreq: 195, chestGain: 4.0,  formantCutFreq: 950,  formantCutGain: -2.0, clarityFreq: 2400, clarityGain: 1.5,  lpfFreq: 5800 },
-      bhabhi:  { detune: -20,  rate: 1.01, chestFreq: 210, chestGain: 2.5,  formantCutFreq: 900,  formantCutGain: -1.0, clarityFreq: 2750, clarityGain: 2.5,  lpfFreq: 6800 }
+      hero:    { detune: -25,  rate: 1.02, chestFreq: 140, chestGain: 3.5,  formantCutFreq: 950,  formantCutGain: -1.5, clarityFreq: 2400, clarityGain: 2.5,  lpfFreq: 7500 },
+      bro:     { detune: 35,   rate: 1.06, chestFreq: 175, chestGain: 1.5,  formantCutFreq: 1050, formantCutGain: 0.0,  clarityFreq: 2900, clarityGain: 3.5,  lpfFreq: 8000 },
+      villain: { detune: -95,  rate: 0.97, chestFreq: 120, chestGain: 5.5,  formantCutFreq: 900,  formantCutGain: -2.5, clarityFreq: 2000, clarityGain: 2.0,  lpfFreq: 6500 },
+      npc:     { detune: -45,  rate: 1.00, chestFreq: 150, chestGain: 2.5,  formantCutFreq: 980,  formantCutGain: -1.0, clarityFreq: 2500, clarityGain: 2.0,  lpfFreq: 7200 },
+      gf:      { detune: 15,   rate: 1.03, chestFreq: 220, chestGain: 1.0,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3100, clarityGain: 3.0,  lpfFreq: 8500 },
+      gf2:     { detune: 45,   rate: 1.04, chestFreq: 240, chestGain: 0.0,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3400, clarityGain: 3.5,  lpfFreq: 8500 },
+      sister:  { detune: 75,   rate: 1.06, chestFreq: 250, chestGain: -1.0, formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3600, clarityGain: 4.0,  lpfFreq: 9000 },
+      mom:     { detune: -50,  rate: 0.98, chestFreq: 195, chestGain: 3.0,  formantCutFreq: 950,  formantCutGain: -1.0, clarityFreq: 2400, clarityGain: 1.5,  lpfFreq: 6800 },
+      bhabhi:  { detune: -15,  rate: 1.01, chestFreq: 210, chestGain: 2.0,  formantCutFreq: 900,  formantCutGain: -0.5, clarityFreq: 2750, clarityGain: 2.5,  lpfFreq: 7500 }
     };
     const fx = charFX[charRole] || charFX.hero;
     source.detune.value = fx.detune;
