@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v63.11';
+const APP_VERSION = 'v63.12';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -2365,15 +2365,15 @@ function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (curren
 
     // Distinct Studio Vocal Filter per Character (Pitch + EQ Tone Shaping)
     const charFX = {
-      hero:    { detune: -480, rate: 1.02, lowGain: 9.0,  highFreq: 2300, highGain: 1.5 },
-      bro:     { detune: -310, rate: 1.08, lowGain: 4.5,  highFreq: 3100, highGain: 4.5 },
-      villain: { detune: -620, rate: 0.97, lowGain: 12.0, highFreq: 1800, highGain: -3.0 },
-      npc:     { detune: -410, rate: 1.01, lowGain: 6.5,  highFreq: 2500, highGain: 1.0 },
-      gf:      { detune: 40,   rate: 1.04, lowGain: -2.0, highFreq: 3400, highGain: 4.5 },
-      gf2:     { detune: 110,  rate: 1.06, lowGain: -3.0, highFreq: 3600, highGain: 5.5 },
-      sister:  { detune: 170,  rate: 1.08, lowGain: -4.5, highFreq: 3800, highGain: 6.5 },
-      mom:     { detune: -110, rate: 0.98, lowGain: 4.0,  highFreq: 2100, highGain: 0.5 },
-      bhabhi:  { detune: -35,  rate: 1.01, lowGain: 2.0,  highFreq: 2800, highGain: 2.5 }
+      hero:    { detune: -165, rate: 1.04, lowGain: 6.0,  highFreq: 2600, highGain: 2.5 },
+      bro:     { detune: -65,  rate: 1.09, lowGain: 2.0,  highFreq: 3200, highGain: 4.5 },
+      villain: { detune: -240, rate: 0.98, lowGain: 8.5,  highFreq: 2000, highGain: -1.5 },
+      npc:     { detune: -120, rate: 1.02, lowGain: 4.0,  highFreq: 2500, highGain: 1.5 },
+      gf:      { detune: 35,   rate: 1.04, lowGain: -1.5, highFreq: 3400, highGain: 3.5 },
+      gf2:     { detune: 85,   rate: 1.05, lowGain: -2.5, highFreq: 3600, highGain: 4.5 },
+      sister:  { detune: 130,  rate: 1.07, lowGain: -3.5, highFreq: 3800, highGain: 5.5 },
+      mom:     { detune: -85,  rate: 0.99, lowGain: 3.5,  highFreq: 2200, highGain: 0.5 },
+      bhabhi:  { detune: -25,  rate: 1.01, lowGain: 1.5,  highFreq: 2800, highGain: 2.0 }
     };
     const fx = charFX[charRole] || charFX.hero;
     source.detune.value = fx.detune;
