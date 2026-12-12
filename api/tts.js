@@ -1,19 +1,11 @@
-const { Communicate } = require('edge-tts-universal');
-
 function fixHinglishPronunciation(text) {
   return String(text || '')
-    .replace(/स्पेसिटाइम/g, 'स्पेस टाइम')
-    .replace(/\bspacetime\b/gi, 'स्पेस टाइम')
-    .replace(/\beinstein\b/gi, 'आइंस्टाइन')
-    .replace(/\brelativity\b/gi, 'रिलेटिविटी')
-    .replace(/\bevent horizon\b/gi, 'इवेंट होराइज़न')
-    .replace(/\bblack hole\b/gi, 'ब्लैक होल')
-    .replace(/\bgravity\b/gi, 'ग्रेविटी')
-    .replace(/\bexam\b/gi, 'एग्ज़ाम')
-    .replace(/\btopper\b/gi, 'टॉपर')
-    .replace(/\bsyllabus\b/gi, 'सिलेबस')
-    .replace(/\bnotes\b/gi, 'नोट्स')
-    .replace(/\bresult\b/gi, 'रिज़ल्ट')
+    .replace(/स्पेसिटाइम/g, 'spacetime')
+    .replace(/\bexam\b/gi, 'exam')
+    .replace(/\btopper\b/gi, 'topper')
+    .replace(/\bsyllabus\b/gi, 'syllabus')
+    .replace(/\bnotes\b/gi, 'notes')
+    .replace(/\bresult\b/gi, 'result')
     .replace(/\btune\b/gi, 'toone')
     .replace(/\s+/g, ' ')
     .trim();
@@ -23,53 +15,7 @@ function isFemaleRole(char = 'hero') {
   return ['mom', 'bhabhi', 'gf', 'gf2', 'sister'].includes(char);
 }
 
-function getCharacterVoiceConfig(char = 'hero', emotion = 'normal') {
-  const map = {
-    hero:    { voice: 'hi-IN-MadhurNeural',  backup: 'en-IN-PrabhatNeural', pitch: '+0Hz',  rate: '+4%' },
-    bro:     { voice: 'en-IN-PrabhatNeural', backup: 'hi-IN-MadhurNeural',  pitch: '+8Hz',  rate: '+10%' },
-    villain: { voice: 'hi-IN-MadhurNeural',  backup: 'en-IN-PrabhatNeural', pitch: '-14Hz', rate: '-4%' },
-    npc:     { voice: 'en-IN-PrabhatNeural', backup: 'hi-IN-MadhurNeural',  pitch: '-4Hz',  rate: '+2%' },
-    gf:      { voice: 'hi-IN-SwaraNeural',   backup: 'en-IN-NeerjaNeural',  pitch: '+4Hz',  rate: '+6%' },
-    gf2:     { voice: 'en-IN-NeerjaNeural',  backup: 'hi-IN-SwaraNeural',   pitch: '+8Hz',  rate: '+8%' },
-    sister:  { voice: 'hi-IN-SwaraNeural',   backup: 'en-IN-NeerjaNeural',  pitch: '+12Hz', rate: '+11%' },
-    mom:     { voice: 'hi-IN-SwaraNeural',   backup: 'en-IN-NeerjaNeural',  pitch: '-8Hz',  rate: '-3%' },
-    bhabhi:  { voice: 'en-IN-NeerjaNeural',  backup: 'hi-IN-SwaraNeural',   pitch: '-2Hz',  rate: '+3%' }
-  };
-  const base = { ...(map[char] || map.hero) };
-  let p = parseInt(base.pitch, 10) || 0;
-  let r = parseInt(base.rate, 10) || 0;
-  if (emotion === 'angry') { p += 4; r += 7; }
-  else if (emotion === 'shocked' || emotion === 'sweat') { p += 7; r += 8; }
-  else if (emotion === 'smug') { p += 2; r -= 2; }
-  else if (emotion === 'crying') { p -= 4; r -= 7; }
-  return {
-    voice: base.voice,
-    backup: base.backup,
-    pitch: `${p >= 0 ? '+' : ''}${p}Hz`,
-    rate: `${r >= 0 ? '+' : ''}${r}%`
-  };
-}
-
-async function runEdgeNeural(text, voice, pitch, rate, timeoutMs = 4500) {
-  return new Promise(async (resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Edge timeout')), timeoutMs);
-    try {
-      const comm = new Communicate(text, { voice, pitch, rate });
-      const chunks = [];
-      for await (const msg of comm.stream()) {
-        if (msg.type === 'audio' && msg.data) chunks.push(Buffer.from(msg.data));
-      }
-      clearTimeout(timer);
-      if (!chunks.length) return reject(new Error('Empty Edge audio'));
-      resolve(Buffer.concat(chunks));
-    } catch (err) {
-      clearTimeout(timer);
-      reject(err);
-    }
-  });
-}
-
-function splitIntoSafeChunks(text, maxLen = 175) {
+function splitIntoSafeChunks(text, maxLen = 180) {
   const clean = String(text || '').trim();
   if (clean.length <= maxLen) return [clean];
   const parts = clean.split(/(?<=[।?!.,])\s+/);
@@ -86,6 +32,47 @@ function splitIntoSafeChunks(text, maxLen = 175) {
   return chunks.filter(Boolean);
 }
 
+// 1. StreamElements Polly Neural/Standard Male & Female Voices (Zero API Key, Zero 403)
+async function fetchStreamElementsTTS(romanText, char = 'hero') {
+  // Distinct Real Male & Female Voices:
+  // hero -> Russell / Brian (Crisp Male), bro -> Joey / Matthew (Young Energetic Male),
+  // villain -> Geraint / Hans (Deep Male), gf/sister -> Aditi / Raveena (Indian Female), mom -> Kimberly
+  const voiceMap = {
+    hero:    'Matthew',
+    bro:     'Joey',
+    villain: 'Russell',
+    npc:     'Brian',
+    gf:      'Aditi',
+    gf2:     'Raveena',
+    sister:  'Amy',
+    mom:     'Kimberly',
+    bhabhi:  'Raveena'
+  };
+  const voice = voiceMap[char] || 'Matthew';
+  const chunks = splitIntoSafeChunks(romanText, 185);
+  const bufs = [];
+
+  for (const ch of chunks) {
+    const url = `https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(ch)}`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      const res = await fetch(url, {
+        signal: ctrl.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0' }
+      });
+      if (!res.ok) throw new Error(`SE HTTP ${res.status}`);
+      const b = Buffer.from(await res.arrayBuffer());
+      if (b.length < 400) throw new Error('SE empty audio');
+      bufs.push(b);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return Buffer.concat(bufs);
+}
+
+// 2. Unlimited Google Fallback
 async function fetchGoogleFallbackBuffer(text, char = 'hero') {
   const chunks = splitIntoSafeChunks(text, 175);
   const lang = (char === 'bro' || char === 'npc' || char === 'gf2') ? 'en-IN' : 'hi';
@@ -158,28 +145,17 @@ module.exports = async (req, res) => {
       return res.status(200).send(out.buffer);
     }
 
+    // Use Roman Hinglish `text` for multi-actor Male/Female voices (Matthew, Joey, Russell, Aditi, Raveena)
+    const romanLine = fixHinglishPronunciation(text.trim());
+    try {
+      const seBuf = await fetchStreamElementsTTS(romanLine, char);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('X-Voice-Source', 'streamelements-multiactor');
+      return res.status(200).send(seBuf);
+    } catch {}
+
     const baseLine = (ttsHindi && ttsHindi.trim()) ? ttsHindi.trim() : text.trim();
-    const cleanedLine = fixHinglishPronunciation(baseLine);
-    const cfg = getCharacterVoiceConfig(char, emotion);
-
-    // 1. Real Microsoft Edge Neural Male/Female Voice (Madhur / Prabhat / Swara / Neerja)
-    try {
-      const buf = await runEdgeNeural(cleanedLine, cfg.voice, cfg.pitch, cfg.rate, 4500);
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('X-Voice-Source', 'edge-neural');
-      return res.status(200).send(buf);
-    } catch {}
-
-    // 2. Same-Gender Backup Neural Voice
-    try {
-      const buf2 = await runEdgeNeural(cleanedLine, cfg.backup, cfg.pitch, cfg.rate, 4000);
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('X-Voice-Source', 'edge-backup');
-      return res.status(200).send(buf2);
-    } catch {}
-
-    // 3. Unlimited Google Fallback (clean natural speech without heavy distortion)
-    const fbBuf = await fetchGoogleFallbackBuffer(cleanedLine, char);
+    const fbBuf = await fetchGoogleFallbackBuffer(baseLine, char);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('X-Voice-Source', 'google-fallback');
     return res.status(200).send(fbBuf);
