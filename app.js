@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v64.2';
+const APP_VERSION = 'v64.7';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -92,6 +92,11 @@ if (rndBtn) {
   };
 }
 
+if (toneSelect) {
+  const savedTone = localStorage.getItem('st_selected_tone');
+  if (savedTone) toneSelect.value = savedTone;
+  toneSelect.addEventListener('change', () => localStorage.setItem('st_selected_tone', toneSelect.value));
+}
 apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
 apiKeyInput.addEventListener('change', () => {
   localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
@@ -587,9 +592,13 @@ Return ONLY a JSON object:
 }`;
 
   const bible = await callGeminiAgent(key, models, biblePrompt, 0.35, true);
-  const allowedCast = Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
-    ? bible.allowedCast.slice(0, 4)
-    : ["hero", "bro"];
+  const lowTopic = (topic || "").toLowerCase();
+  const isCoupleTopic = /\b(girlfriend|gf|crush|biwi|wife|jaan|baby|date|romance|kiss|pyaar|love)\b/.test(lowTopic) && !/\b(dost|friend|bro|boss|papa|police|guard)\b/.test(lowTopic);
+  let allowedCast = isCoupleTopic
+    ? ["hero", "gf"]
+    : (Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
+        ? bible.allowedCast.slice(0, 4)
+        : (/\b(girlfriend|gf|crush)\b/.test(lowTopic) ? ["hero", "gf"] : ["hero", "bro"]));
   const acts = Array.isArray(bible.acts) && bible.acts.length >= 3
     ? bible.acts
     : ["Act 1: Hook", "Act 2: Core Explanation/Conflict", "Act 3: Twist & Climax"];
@@ -776,7 +785,9 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     let castList = Array.isArray(s.cast) ? [...new Set(s.cast.filter(Boolean))] : [];
     if (!castList.includes(s.char)) castList.unshift(s.char);
     if (castList.length < 2) {
-      const fallbackOther = (s.other && s.other !== s.char) ? s.other : (s.char === "hero" ? "bro" : "hero");
+      const topicIsGf = /\b(girlfriend|gf|crush|biwi|wife|date|romance)\b/.test((topicHint || "").toLowerCase());
+      const defaultPair = topicIsGf ? "gf" : "bro";
+      const fallbackOther = (s.other && s.other !== s.char) ? s.other : (s.char === "hero" ? defaultPair : "hero");
       castList.push(fallbackOther);
     }
     if (castList.length > 4) {
@@ -838,8 +849,8 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     // Situation-Aware Reactions:
     // Use "thinking"/"curious" ONLY when scene is educational/curious/questioning;
     // Keep "sweat"/"facepalm"/"angry" intact for actual fear, embarrassment, roast, or 18+ drama!
-    const isGenuineFearOrPanic = /\b(darr|bhoot|pakda|pakde|sorry|maaf|lag gayi|boss|papa|police|mar gaye|fंस|phas|tension|bill|paise nahi)\b/.test(txt);
-    const isQuestionOrConcept = isEduGenre || /\b(paradox|kaise|kyun|kya hota|soch|imagine|visualise|theory|timeline|science|example|matlab)\b/.test(txt);
+    const isGenuineFearOrPanic = /\b(darr|bhoot|pakda|pakde|sorry|maaf|lag gayi|boss|papa|police|mar gaye|phas|tension|bill|paise nahi)\b/.test(txt);
+    const isQuestionOrConcept = isEduGenre && !isGenuineFearOrPanic;
 
     const rx = (s.reactions && typeof s.reactions === "object") ? { ...s.reactions } : {};
     if (!rx[s.char]) rx[s.char] = s.emotion || "normal";
@@ -1304,6 +1315,40 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = sky;
     ctx.fillRect(-W, -H, W * 3, floorY + H);
 
+    // Clouds or Stars in upper sky
+    if (isNight) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(W * 0.80, floorY - 680, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      [[0.18, 650], [0.35, 720], [0.58, 670], [0.68, 740]].forEach(([sx, sy]) => {
+        ctx.beginPath(); ctx.arc(W * sx, floorY - sy, 2.5, 0, Math.PI * 2); ctx.fill();
+      });
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      [[0.22, 690], [0.74, 650]].forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.arc(W * cx, floorY - cy, 32, 0, Math.PI * 2);
+        ctx.arc(W * cx + 28, floorY - cy + 4, 26, 0, Math.PI * 2);
+        ctx.arc(W * cx - 26, floorY - cy + 6, 24, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    // Tall Park Trees & Lamp Post
+    [W * 0.14, W * 0.86].forEach(tx => {
+      ctx.fillStyle = isNight ? '#451a03' : '#78350f';
+      ctx.fillRect(tx - 14, floorY - 460, 28, 460);
+      ctx.fillStyle = isNight ? '#064e3b' : '#22c55e';
+      ctx.beginPath(); ctx.arc(tx, floorY - 485, 86, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isNight ? '#065f46' : '#4ade80';
+      ctx.beginPath(); ctx.arc(tx - 38, floorY - 445, 62, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx + 38, floorY - 445, 62, 0, Math.PI * 2); ctx.fill();
+    });
+    // Park Lamp Post in center-back
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(W * 0.5 - 5, floorY - 430, 10, 430);
+    ctx.fillStyle = isNight ? '#fde047' : '#fef9c3';
+    ctx.beginPath(); ctx.arc(W * 0.5, floorY - 442, 18, 0, Math.PI * 2); ctx.fill();
+    // Bushes
     ctx.fillStyle = isNight ? '#064e3b' : '#bbf7d0';
     ctx.beginPath(); ctx.arc(W * 0.25, floorY + 25, W * 0.52, Math.PI, 0); ctx.fill();
     ctx.fillStyle = isNight ? '#065f46' : '#86efac';
@@ -1787,7 +1832,7 @@ function drawCleanSubtitlesAndPunch(text, char, punchText) {
     ctx.restore();
   }
 
-  const clean = String(text || "").trim();
+  const clean = String(text || "").replace(/([a-z])([A-Z])/g, '$1 $2').trim();
   if (!clean) return;
   const speakerColors = {
     hero: "#60a5fa", bro: "#fbbf24", villain: "#f87171", mom: "#f472b6",
@@ -2041,7 +2086,7 @@ function prepareTextForTTS(rawText) {
     .replace(/\btune\b/gi, 'toone')
     .replace(/\bshana\b/gi, 'shaana')
     .replace(/\bdhajjiyan\b/gi, 'dhajjiyaan');
-  t = t.replace(/\s+(lekin|par|magar|aur\s+tabhi|achanak)\s+/gi, '... $1 ');
+  t = t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+(lekin|par|magar|aur\s+tabhi|achanak)\s+/gi, ', $1 ');
   return { ttsText: t, hasCensor };
 }
 
