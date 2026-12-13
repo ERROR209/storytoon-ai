@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v64.9';
+const APP_VERSION = 'v65.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -98,13 +98,13 @@ if (toneSelect) {
   toneSelect.addEventListener('change', () => localStorage.setItem('st_selected_tone', toneSelect.value));
 }
 apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
-apiKeyInput.addEventListener('change', () => {
+apiKeyInput.addEventListener('input', () => {
   localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
 });
 
 if (sarvamKeyInput) {
   sarvamKeyInput.value = localStorage.getItem('sarvam_api_key') || '';
-  sarvamKeyInput.addEventListener('change', () => {
+  sarvamKeyInput.addEventListener('input', () => {
     localStorage.setItem('sarvam_api_key', sarvamKeyInput.value.trim());
   });
 }
@@ -2176,7 +2176,7 @@ function prepareTextForTTS(rawText) {
     .replace(/\btune\b/gi, 'toone')
     .replace(/\bshana\b/gi, 'shaana')
     .replace(/\bdhajjiyan\b/gi, 'dhajjiyaan');
-  t = t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+(lekin|par|magar|aur\s+tabhi|achanak)\s+/gi, ', $1 ');
+  t = t.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\s+(lekin|par|magar|aur\s+tabhi|achanak)\s+/gi, ", $1 ");
   return { ttsText: t, hasCensor };
 }
 
