@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v66.0';
+const APP_VERSION = 'v67.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -816,6 +816,19 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       const ib = masterCastOrder.indexOf(b);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
+    // Dynamic Surprise Character Entry when dialogue announces someone arriving!
+    const surpriseChecks = [
+      { role: "mom", regex: /\b(mummy|mom|maa|aunty|belan)\b.*\b(aa\s*gayi|aa\s*gyi|khadi|saamne|entry|darwaza)\b|\b(aa\s*gayi|saamne\s*khadi)\s*(mummy|mom|maa)\b/ },
+      { role: "villain", regex: /\b(papa|dad|boss|sir|police|inspector|uncle)\b.*\b(aa\s*gaye|aa\s*gaya|khade|saamne|entry|pakad)\b|\b(aa\s*gaye|aa\s*gaya)\s*(papa|dad|boss|police)\b/ },
+      { role: "bro", regex: /\b(dost|bro|rahul|rohit)\b.*\b(aa\s*gaya|entry|saamne)\b/ }
+    ];
+    for (const chk of surpriseChecks) {
+      if (chk.regex.test(txt) && !castList.includes(chk.role) && castList.length < 4) {
+        castList.push(chk.role);
+        if (!masterCastOrder.includes(chk.role)) masterCastOrder.push(chk.role);
+      }
+    }
+
     s.cast = castList;
     s.other = castList.find(c => c !== s.char) || "bro";
 
