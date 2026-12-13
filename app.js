@@ -1349,6 +1349,40 @@ function drawPastelEnvironment(loc, lighting = 'pastel') {
     ctx.fillStyle = isNight ? '#fde047' : '#fef9c3';
     ctx.beginPath(); ctx.arc(W * 0.5, floorY - 442, 18, 0, Math.PI * 2); ctx.fill();
     // Bushes
+    // Clouds or Stars in upper sky
+    if (isNight) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(W * 0.80, floorY - 680, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      [[0.18, 650], [0.35, 720], [0.58, 670], [0.68, 740]].forEach(([sx, sy]) => {
+        ctx.beginPath(); ctx.arc(W * sx, floorY - sy, 2.5, 0, Math.PI * 2); ctx.fill();
+      });
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      [[0.22, 690], [0.74, 650]].forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.arc(W * cx, floorY - cy, 32, 0, Math.PI * 2);
+        ctx.arc(W * cx + 28, floorY - cy + 4, 26, 0, Math.PI * 2);
+        ctx.arc(W * cx - 26, floorY - cy + 6, 24, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    // Tall Park Trees & Lamp Post
+    [W * 0.14, W * 0.86].forEach(tx => {
+      ctx.fillStyle = isNight ? '#451a03' : '#78350f';
+      ctx.fillRect(tx - 14, floorY - 460, 28, 460);
+      ctx.fillStyle = isNight ? '#064e3b' : '#22c55e';
+      ctx.beginPath(); ctx.arc(tx, floorY - 485, 86, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isNight ? '#065f46' : '#4ade80';
+      ctx.beginPath(); ctx.arc(tx - 38, floorY - 445, 62, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx + 38, floorY - 445, 62, 0, Math.PI * 2); ctx.fill();
+    });
+    // Park Lamp Post in center-back
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(W * 0.5 - 5, floorY - 430, 10, 430);
+    ctx.fillStyle = isNight ? '#fde047' : '#fef9c3';
+    ctx.beginPath(); ctx.arc(W * 0.5, floorY - 442, 18, 0, Math.PI * 2); ctx.fill();
+    // Bushes
     ctx.fillStyle = isNight ? '#064e3b' : '#bbf7d0';
     ctx.beginPath(); ctx.arc(W * 0.25, floorY + 25, W * 0.52, Math.PI, 0); ctx.fill();
     ctx.fillStyle = isNight ? '#065f46' : '#86efac';
