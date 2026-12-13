@@ -596,12 +596,16 @@ Return ONLY a JSON object:
   const hasSister = /\b(behen|behan|sister|didi|sis)\b/.test(lowTopic);
   const hasGf = /\b(girlfriend|gf|crush|biwi|wife|jaan|baby|date|romance|kiss|pyaar|love)\b/.test(lowTopic);
   const isCoupleOnly = hasGf && !hasSister && !/\b(dost|friend|bro|boss|papa|police|guard|bhabhi|mom|mummy)\b/.test(lowTopic);
-  let allowedCast = (hasGf && hasSister)
-    ? ["hero", "gf", "sister"]
-    : (isCoupleOnly ? ["hero", "gf"]
-    : (Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
-        ? bible.allowedCast.slice(0, 4)
-        : (/\b(girlfriend|gf|crush)\b/.test(lowTopic) ? ["hero", "gf"] : ["hero", "bro"]));
+  let allowedCast;
+  if (hasGf && hasSister) {
+    allowedCast = ["hero", "gf", "sister"];
+  } else if (isCoupleOnly) {
+    allowedCast = ["hero", "gf"];
+  } else if (Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2) {
+    allowedCast = bible.allowedCast.slice(0, 4);
+  } else {
+    allowedCast = /\b(girlfriend|gf|crush)\b/.test(lowTopic) ? ["hero", "gf"] : ["hero", "bro"];
+  }
   const acts = Array.isArray(bible.acts) && bible.acts.length >= 3
     ? bible.acts
     : ["Act 1: Hook", "Act 2: Core Explanation/Conflict", "Act 3: Twist & Climax"];
