@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v68.0';
+const APP_VERSION = 'v69.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -768,24 +768,34 @@ function hasFemaleCueInText(text) {
 // AGENT 3: SET, COSTUME & PER-CHARACTER REACTION SUPERVISOR
 function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
   setCrewState("light", "active");
-  setStatus("👔 [3/4 Set, Costume & Continuity] Locking outfits, balanced angles & situation-aware acting...");
+  setStatus("👔 [3/4 State Machine & Continuity] Locking scene state, persistent cast & character identities...");
 
   const inferredTopicLoc = inferTopicLocation(topicHint);
   const topicWantsGirl = /ladki|girl|crush|gf|girlfriend|bhabhi|sister|behen|mom|mummy|wife|biwi|aurat|lady/.test((topicHint || "").toLowerCase());
   const isCleanGenre = toneSelect && (toneSelect.value.includes("Educational") || toneSelect.value.includes("Normal Real-Life"));
   const isEduGenre = toneSelect && toneSelect.value.includes("Educational");
-  let persistentLightState = null;
-  let currentLockedLoc = inferredTopicLoc || null;
 
-  const masterCastOrder = [];
+  // Single Source of Truth: SceneState
+  const sceneState = {
+    activeLocation: inferredTopicLoc || null,
+    persistentLighting: null,
+    presentCharacters: [],
+    masterCastOrder: []
+  };
+
   directedScenes.forEach(sc => {
     const list = Array.isArray(sc.cast) ? sc.cast : [sc.char];
-    list.forEach(r => { if (r && !masterCastOrder.includes(r)) masterCastOrder.push(r); });
+    list.forEach(r => {
+      if (r && !sceneState.masterCastOrder.includes(r)) sceneState.masterCastOrder.push(r);
+    });
   });
+  sceneState.presentCharacters = sceneState.masterCastOrder.slice(0, 3);
 
   const litScenes = directedScenes.map((sc, idx) => {
-    const txt = (sc.text || "").toLowerCase();
     const s = { ...sc };
+    s.text = repairSubtitleText(s.text);
+    if (s.ttsText) s.ttsText = repairSubtitleText(s.ttsText);
+    const txt = (s.text || "").toLowerCase();
 
     if (s.emotion === "dead") s.emotion = "shocked";
     s.punch = sanitizePunchText(s.punch);
@@ -794,41 +804,41 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       s.text = s.text.replace(/\b(saale|saala|kamine|kamina|harami|bsdk|chomu|chutiya|bhosda|mc|bc)\b/gi, "yaar");
     }
 
+    // Gender-grammar guard
     if (hasFemaleCueInText(txt) && !FEMALE_ROLES.includes(s.char)) {
-      const existingFem = (s.cast || []).find(r => FEMALE_ROLES.includes(r));
+      const existingFem = sceneState.presentCharacters.find(r => FEMALE_ROLES.includes(r));
       if (existingFem) s.char = existingFem;
     }
 
-    let castList = Array.isArray(s.cast) ? [...new Set(s.cast.filter(Boolean))] : [];
-    if (!castList.includes(s.char)) castList.unshift(s.char);
+    // Check if dialogue triggers a new character entering the scene (and keep them present!)
+    Object.entries(CHARACTER_PROFILES).forEach(([role, prof]) => {
+      if (prof.entryRegex && prof.entryRegex.test(txt)) {
+        if (!sceneState.presentCharacters.includes(role) && sceneState.presentCharacters.length < 4) {
+          sceneState.presentCharacters.push(role);
+          if (!sceneState.masterCastOrder.includes(role)) sceneState.masterCastOrder.push(role);
+        }
+      }
+    });
+
+    if (s.char && !sceneState.presentCharacters.includes(s.char)) {
+      if (sceneState.presentCharacters.length < 4) sceneState.presentCharacters.push(s.char);
+      else sceneState.presentCharacters[sceneState.presentCharacters.length - 1] = s.char;
+    }
+
+    let castList = [...sceneState.presentCharacters];
     if (castList.length < 2) {
       const topicIsGf = /\b(girlfriend|gf|crush|biwi|wife|date|romance)\b/.test((topicHint || "").toLowerCase());
       const defaultPair = topicIsGf ? "gf" : "bro";
       const fallbackOther = (s.other && s.other !== s.char) ? s.other : (s.char === "hero" ? defaultPair : "hero");
       castList.push(fallbackOther);
-    }
-    if (castList.length > 4) {
-      const others = castList.filter(r => r !== s.char).slice(0, 3);
-      castList = [s.char, ...others];
-    }
-    castList.sort((a, b) => {
-      const ia = masterCastOrder.indexOf(a);
-      const ib = masterCastOrder.indexOf(b);
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
-    // Dynamic Surprise Character Entry when dialogue announces someone arriving!
-    const surpriseChecks = [
-      { role: "mom", regex: /\b(mummy|mom|maa|aunty|belan)\b.*\b(aa\s*gayi|aa\s*gyi|aa\s*rahi|khadi|saamne|entry|darwaza|bulati|bula\s*rahi)\b|\b(aa\s*gayi|aa\s*rahi|saamne\s*khadi)\s*(mummy|mom|maa)\b/ },
-      { role: "villain", regex: /\b(papa|dad|boss|sir|police|inspector|uncle)\b.*\b(aa\s*gaye|aa\s*gaya|khade|saamne|entry|pakad)\b|\b(aa\s*gaye|aa\s*gaya)\s*(papa|dad|boss|police)\b/ },
-      { role: "bro", regex: /\b(dost|bro|rahul|rohit)\b.*\b(aa\s*gaya|entry|saamne)\b/ }
-    ];
-    for (const chk of surpriseChecks) {
-      if (chk.regex.test(txt) && !castList.includes(chk.role) && castList.length < 4) {
-        castList.push(chk.role);
-        if (!masterCastOrder.includes(chk.role)) masterCastOrder.push(chk.role);
-      }
+      sceneState.presentCharacters = [...castList];
     }
 
+    castList.sort((a, b) => {
+      const ia = sceneState.masterCastOrder.indexOf(a);
+      const ib = sceneState.masterCastOrder.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
     s.cast = castList;
     s.other = castList.find(c => c !== s.char) || "bro";
 
@@ -837,7 +847,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       s.sceneType = "live";
     }
 
-    // Balanced Camera Angles: Give BOTH Left and Right speakers solo close-ups naturally
+    // Balanced Camera Framing
     if (s.sceneType === "climax_closeup") {
       s.shot = "in";
     } else if (s.cast.length >= 3) {
@@ -846,38 +856,34 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       s.shot = (idx > 0 && idx % 3 === 1) ? "in" : "normal";
     }
 
+    // Real-Life Location Continuity: Only switch on explicit physical movement!
     let loc = (s.location || "").toLowerCase().trim();
-    // Detect explicit location transitions in dialogue so background changes cleanly and STAYS there!
     if (/\b(chalo\s+ghar|ghar\s+chalte|ghar\s+aa\s+gaye|ghar\s+pahunch|apne\s+kamre|bedroom\s+mein)\b/.test(txt)) loc = "room";
-    else if (/\b(park|garden|ghaas|bench)\b/.test(txt)) loc = "park";
-    else if (/\b(cafe|coffee|restaurant)\b/.test(txt)) loc = "cafe";
-    else if (/\b(office|cabin|meeting)\b/.test(txt)) loc = "office";
-    else if (/\b(college|class|campus)\b/.test(txt)) loc = "college";
-    else if (/\b(hospital|ward|doctor)\b/.test(txt)) loc = "hospital";
-    else if (/\b(hotel|suite|resort)\b/.test(txt)) loc = "hotel";
-    else if (/\b(club|disco|party)\b/.test(txt)) loc = "club";
-    else if (/\b(gym|workout)\b/.test(txt)) loc = "gym";
-    else if (/\b(street|road|sadak|bazaar|market)\b/.test(txt)) loc = "street";
-    else if (currentLockedLoc) {
-      loc = currentLockedLoc;
+    else if (/\b(park\s+chalte|park\s+aa\s+gaye|garden\s+mein\s+aa)\b/.test(txt)) loc = "park";
+    else if (/\b(cafe\s+chalte|cafe\s+aa\s+gaye|restaurant\s+aa\s+gaye)\b/.test(txt)) loc = "cafe";
+    else if (/\b(office\s+aa\s+gaye|office\s+pahunche)\b/.test(txt)) loc = "office";
+    else if (/\b(college\s+aa\s+gaye|class\s+mein\s+aa)\b/.test(txt)) loc = "college";
+    else if (/\b(hospital\s+aa\s+gaye|hospital\s+pahunche)\b/.test(txt)) loc = "hospital";
+    else if (sceneState.activeLocation) {
+      loc = sceneState.activeLocation;
     } else if (!VALID_LOCATIONS.includes(loc)) {
       loc = inferredTopicLoc || "room";
     }
     s.location = VALID_LOCATIONS.includes(loc) ? loc : "room";
-    currentLockedLoc = s.location;
+    sceneState.activeLocation = s.location;
 
     if (/light\s*off|lights\s*off|batti\s*bujha|batti\s*band|andhera\s*kar|light\s*band/.test(txt)) {
-      persistentLightState = "night";
+      sceneState.persistentLighting = "night";
     } else if (/light\s*on|lights\s*on|batti\s*jala|light\s*jala|roshni/.test(txt)) {
-      persistentLightState = "pastel";
+      sceneState.persistentLighting = "pastel";
     }
 
-    if (persistentLightState !== null) {
-      s.lighting = persistentLightState;
+    if (sceneState.persistentLighting !== null) {
+      s.lighting = sceneState.persistentLighting;
     } else if (s.lighting !== "night" && s.lighting !== "dramatic" && s.lighting !== "pastel") {
       if (/raat|night|andhera|bhoot|kabr|aatma/.test(txt)) {
         s.lighting = "night";
-        persistentLightState = "night";
+        sceneState.persistentLighting = "night";
       } else if (s.emotion === "angry") {
         s.lighting = "dramatic";
       } else {
@@ -885,10 +891,8 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       }
     }
 
-    // Situation-Aware Reactions:
-    // Use "thinking"/"curious" ONLY when scene is educational/curious/questioning;
-    // Keep "sweat"/"facepalm"/"angry" intact for actual fear, embarrassment, roast, or 18+ drama!
-    const isGenuineFearOrPanic = /\b(darr|bhoot|pakda|pakde|sorry|maaf|lag gayi|boss|papa|police|mar gaye|phas|tension|bill|paise nahi)\b/.test(txt);
+    // Situation-Aware Reactions
+    const isGenuineFearOrPanic = /\b(darr|bhoot|pakda|pakde|sorry|maaf|lag gayi|boss|papa|mummy|belan|police|mar gaye|phas|tension|bill|paise nahi)\b/.test(txt);
     const isQuestionOrConcept = isEduGenre && !isGenuineFearOrPanic;
 
     const rx = (s.reactions && typeof s.reactions === "object") ? { ...s.reactions } : {};
@@ -902,27 +906,18 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
 
     s.cast.forEach((role) => {
       if (role === s.char) return;
-      if (!rx[role]) {
-        rx[role] = isQuestionOrConcept ? "curious" : (s.otherEmotion || "normal");
-      } else if (isQuestionOrConcept && !isGenuineFearOrPanic && (rx[role] === "sweat" || rx[role] === "shocked")) {
-        rx[role] = "curious";
+      if (role === "mom" || role === "villain") {
+        rx[role] = isGenuineFearOrPanic ? "angry" : (rx[role] || "normal");
+      } else if (!rx[role]) {
+        rx[role] = isQuestionOrConcept ? "curious" : (isGenuineFearOrPanic ? "sweat" : (s.otherEmotion || "normal"));
       }
     });
-
-    const isConfronting = /\b(wah\s*beta|kya\s*bol\s*rahe|pakda\s*gaya|pakde\s*gaye|password\s*dikha|chugli|sharam\s*nahi)\b/.test(txt);
-    if (isConfronting && ["sweat", "shocked", "crying"].includes(rx[s.char])) {
-      rx[s.char] = "angry";
-      if (s.gesture === "facepalm" || s.gesture === "shocked_hands") s.gesture = "point";
-    }
 
     s.reactions = rx;
     s.emotion = rx[s.char] || "normal";
     const firstListener = s.cast.find(c => c !== s.char);
     s.otherEmotion = firstListener ? (rx[firstListener] || "normal") : "normal";
 
-    if (isQuestionOrConcept && !isGenuineFearOrPanic && s.gesture === "facepalm") {
-      s.gesture = txt.includes("?") ? "thinking" : "explain";
-    }
     if (!s.gesture) {
       if (s.emotion === "angry") s.gesture = "point";
       else if (s.emotion === "thinking") s.gesture = "thinking";
