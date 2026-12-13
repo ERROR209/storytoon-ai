@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v64.8';
+const APP_VERSION = 'v64.9';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -593,9 +593,12 @@ Return ONLY a JSON object:
 
   const bible = await callGeminiAgent(key, models, biblePrompt, 0.35, true);
   const lowTopic = (topic || "").toLowerCase();
-  const isCoupleTopic = /\b(girlfriend|gf|crush|biwi|wife|jaan|baby|date|romance|kiss|pyaar|love)\b/.test(lowTopic) && !/\b(dost|friend|bro|boss|papa|police|guard)\b/.test(lowTopic);
-  let allowedCast = isCoupleTopic
-    ? ["hero", "gf"]
+  const hasSister = /\b(behen|behan|sister|didi|sis)\b/.test(lowTopic);
+  const hasGf = /\b(girlfriend|gf|crush|biwi|wife|jaan|baby|date|romance|kiss|pyaar|love)\b/.test(lowTopic);
+  const isCoupleOnly = hasGf && !hasSister && !/\b(dost|friend|bro|boss|papa|police|guard|bhabhi|mom|mummy)\b/.test(lowTopic);
+  let allowedCast = (hasGf && hasSister)
+    ? ["hero", "gf", "sister"]
+    : (isCoupleOnly ? ["hero", "gf"]
     : (Array.isArray(bible.allowedCast) && bible.allowedCast.length >= 2
         ? bible.allowedCast.slice(0, 4)
         : (/\b(girlfriend|gf|crush)\b/.test(lowTopic) ? ["hero", "gf"] : ["hero", "bro"]));
@@ -692,6 +695,7 @@ Return ONLY a JSON array of ${lineCount} scene objects:
     };
   });
 
+  finalScenes = finalScenes.filter((sc, idx) => idx === 0 || sc.text.toLowerCase() !== finalScenes[idx - 1].text.toLowerCase());
   setCrewState("writer", "done");
   return finalScenes;
 }
