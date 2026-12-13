@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v67.0';
+const APP_VERSION = 'v68.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -818,7 +818,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     });
     // Dynamic Surprise Character Entry when dialogue announces someone arriving!
     const surpriseChecks = [
-      { role: "mom", regex: /\b(mummy|mom|maa|aunty|belan)\b.*\b(aa\s*gayi|aa\s*gyi|khadi|saamne|entry|darwaza)\b|\b(aa\s*gayi|saamne\s*khadi)\s*(mummy|mom|maa)\b/ },
+      { role: "mom", regex: /\b(mummy|mom|maa|aunty|belan)\b.*\b(aa\s*gayi|aa\s*gyi|aa\s*rahi|khadi|saamne|entry|darwaza|bulati|bula\s*rahi)\b|\b(aa\s*gayi|aa\s*rahi|saamne\s*khadi)\s*(mummy|mom|maa)\b/ },
       { role: "villain", regex: /\b(papa|dad|boss|sir|police|inspector|uncle)\b.*\b(aa\s*gaye|aa\s*gaya|khade|saamne|entry|pakad)\b|\b(aa\s*gaye|aa\s*gaya)\s*(papa|dad|boss|police)\b/ },
       { role: "bro", regex: /\b(dost|bro|rahul|rohit)\b.*\b(aa\s*gaya|entry|saamne)\b/ }
     ];
@@ -1591,8 +1591,13 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 3.2;
     if (char === 'mom') {
+      // Prominent top-back bun + shoulder hair so Mom never looks male
       ctx.beginPath();
-      ctx.arc(-dir * 38, -356 + breath * 0.4, 28, 0, Math.PI * 2);
+      ctx.arc(0, -396 + breath * 0.4, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-dir * 42, -335 + breath * 0.4, 24, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (char === 'sister') {
@@ -1634,6 +1639,16 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
     ctx.stroke();
   }
 
+  if (char === 'mom') {
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(-32, -230);
+    ctx.lineTo(-12, -230);
+    ctx.lineTo(38, -112);
+    ctx.lineTo(16, -112);
+    ctx.closePath();
+    ctx.fill();
+  }
   if (pal.tie) {
     ctx.fillStyle = pal.tie;
     ctx.beginPath();
@@ -1943,7 +1958,11 @@ function drawCleanSubtitlesAndPunch(text, char, punchText) {
     ctx.restore();
   }
 
-  const clean = String(text || "").replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+  const clean = String(text || "")
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\bM\s+(mummy|mom|maine|main)\b/gi, 'Main $1')
+    .replace(/\bgng\b/gi, 'gang')
+    .trim();
   if (!clean) return;
   const speakerColors = {
     hero: "#60a5fa", bro: "#fbbf24", villain: "#f87171", mom: "#f472b6",
