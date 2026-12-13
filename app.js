@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v64.7';
+const APP_VERSION = 'v64.8';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -578,8 +578,8 @@ Return ONLY a JSON object:
 {
   "allowedCast": ["hero", "bro"],
   "characterRules": {
-    "hero": "Speaks naturally without repeating 'Bhai'; varies sentence starters (Suno, Dekho, Achha soch, Matlab)",
-    "bro": "Reacts with natural expressions (Sach mein?, Kya baat kar raha hai, Ek minute, Haan par) instead of starting lines with 'Bhai'"
+    "hero": "Talks directly TO the other person in the moment (e.g. 'Tumhe kya lagta hai...', 'Ruko ek second...', 'Arey meri baat toh suno!'). NEVER narrate what is happening.",
+    "other": "Replies back actively in present tense! Every character on screen MUST speak and argue/flirt back — never let one character monologue alone."
   },
   "primaryLocation": "${inferTopicLocation(topic) || 'room'}",
   "acts": [
@@ -624,7 +624,12 @@ CURRENT ASSIGNMENT: ${actInstruction}
 ${priorSummary}
 
 STRICT JSON & STORY RULES:
-1. ZERO NARRATION & ZERO FILLER ADDRESSING: Every line must be direct spoken dialogue. STRICTLY BANNED WORDS: DO NOT write "bhai", "bro", or "yaar" anywhere in the dialogue (not at the start, middle, or end of a sentence)! Real humans do not say "bhai" in every sentence. Speak directly like a smart, engaging YouTube conversation.
+1. LIVE PRESENT-TIME ACTING (ZERO STORYTELLING / ZERO COMMENTARY):
+   - Characters are LIVING the scene right now — talking directly TO each other ("Tum...", "Aap...", "Meri baat suno!"), NEVER describing the scene to the viewer!
+   - STRICTLY BANNED STORYTELLER OPENERS: NEVER start sentences with "Suno", "Dekho", "Achha soch", "Matlab", "Iske jaate hi", or "Ab ye dono"!
+   - STRICTLY BANNED FILLERS: NEVER use "bhai", "bro", or "yaar".
+   - ALTERNATING SPEAKERS (CRITICAL): NEVER give the same character 2 lines in a row! Every line MUST switch speakers (e.g. hero -> gf -> hero -> sister -> gf) so everyone talks and reacts live.
+   - NO REPEATED CLIMAX LOOP: Once a twist/confrontation happens, resolve the scene cleanly in 3-4 punchy lines — NEVER repeat the same threat 20 times!
 2. ROLE LOCK: A male character ("hero", "bro", "villain", "npc") NEVER speaks feminine grammar ("karti hoon", "gayi"). A female character ("gf", "gf2", "mom", "bhabhi", "sister") NEVER speaks masculine grammar ("karta hoon", "gaya").
 3. SUBTITLE & TTS FIELDS (MANDATORY ON EVERY OBJECT):
    - "text": 100% clean Roman Hinglish subtitle (10-15 words). NEVER leave empty!
@@ -665,7 +670,10 @@ Return ONLY a JSON array of ${lineCount} scene objects:
 
   // Enforce allowedCast & non-empty text lock in post-processing
   finalScenes = finalScenes.map((sc, i) => {
-    const validSpeaker = allowedCast.includes(sc.char) ? sc.char : allowedCast[i % allowedCast.length];
+    let validSpeaker = allowedCast.includes(sc.char) ? sc.char : allowedCast[i % allowedCast.length];
+    if (i > 0 && finalScenes[i - 1] && finalScenes[i - 1].char === validSpeaker && allowedCast.length >= 2) {
+      validSpeaker = allowedCast.find(r => r !== validSpeaker) || validSpeaker;
+    }
     let validCast = Array.isArray(sc.cast) ? sc.cast.filter(r => allowedCast.includes(r)) : [];
     if (!validCast.includes(validSpeaker)) validCast.unshift(validSpeaker);
     if (validCast.length < 2 && allowedCast.length >= 2) {
@@ -759,6 +767,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
   const isCleanGenre = toneSelect && (toneSelect.value.includes("Educational") || toneSelect.value.includes("Normal Real-Life"));
   const isEduGenre = toneSelect && toneSelect.value.includes("Educational");
   let persistentLightState = null;
+  let currentLockedLoc = inferredTopicLoc || null;
 
   const masterCastOrder = [];
   directedScenes.forEach(sc => {
@@ -817,15 +826,24 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     }
 
     let loc = (s.location || "").toLowerCase().trim();
-    if (!VALID_LOCATIONS.includes(loc)) {
-      loc = inferredTopicLoc || (idx > 0 ? directedScenes[idx - 1].location : "room") || "room";
-    }
-    if (inferredTopicLoc === "lab" && !["cafe","coffee","restaurant","hotel","club","gym","hospital"].some(k => (topicHint || "").toLowerCase().includes(k))) {
-      loc = "lab";
-    } else if ((loc === "room" || loc === "cafe") && inferredTopicLoc && !/ghar|home|bedroom|kamra|room|cafe|coffee/.test(txt)) {
-      loc = inferredTopicLoc;
+    // Detect explicit location transitions in dialogue so background changes cleanly and STAYS there!
+    if (/\b(room|kamra|kamre|ghar|bedroom|flat)\b/.test(txt)) loc = "room";
+    else if (/\b(park|garden|ghaas|bench)\b/.test(txt)) loc = "park";
+    else if (/\b(cafe|coffee|restaurant)\b/.test(txt)) loc = "cafe";
+    else if (/\b(office|cabin|meeting)\b/.test(txt)) loc = "office";
+    else if (/\b(college|class|campus)\b/.test(txt)) loc = "college";
+    else if (/\b(hospital|ward|doctor)\b/.test(txt)) loc = "hospital";
+    else if (/\b(hotel|suite|resort)\b/.test(txt)) loc = "hotel";
+    else if (/\b(club|disco|party)\b/.test(txt)) loc = "club";
+    else if (/\b(gym|workout)\b/.test(txt)) loc = "gym";
+    else if (/\b(street|road|sadak|bazaar|market)\b/.test(txt)) loc = "street";
+    else if (currentLockedLoc) {
+      loc = currentLockedLoc;
+    } else if (!VALID_LOCATIONS.includes(loc)) {
+      loc = inferredTopicLoc || "room";
     }
     s.location = VALID_LOCATIONS.includes(loc) ? loc : "room";
+    currentLockedLoc = s.location;
 
     if (/light\s*off|lights\s*off|batti\s*bujha|batti\s*band|andhera\s*kar|light\s*band/.test(txt)) {
       persistentLightState = "night";
