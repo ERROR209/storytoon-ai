@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v65.0';
+const APP_VERSION = 'v66.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -73,7 +73,7 @@ const downloadLink = document.getElementById('downloadLink');
 
 const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel', 'lab'];
 const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'];
-const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\s*finale|setup|twist|ending|part\s*\d+|hook)$/i;
+const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\s*finale|setup|twist|ending|the\s*end|fin|part\s*\d+|hook)$/i;
 
 const randomTopics = [
   "Grandfather Paradox kya hota hai — agar koi past mein jaakar apne dada ji ko rok de toh kya hoga?",
@@ -664,8 +664,8 @@ Return ONLY a JSON array of ${lineCount} scene objects:
       const actLabel = c === 0
         ? `Write Act 1 (Setup & Hook on "${topic}") ONLY. Do NOT finish the story.`
         : (c === chunkCount - 1
-          ? `Write the Final Conclusion & Ending Punchline ONLY.`
-          : `Write Chapter ${c + 1}/${chunkCount} — introduce a NEW example, twist, or escalation from the Master Outline without repeating anything from earlier chapters.`);
+          ? `Write the Final Conclusion & Ending Punchline ONLY. Resolve the conflict completely in these final lines.`
+          : `Write Chapter ${c + 1}/${chunkCount} — advance the plot to a brand-new turning point or twist. STRICTLY FORBIDDEN to repeat arguments, threats, or jokes from earlier chapters, and NEVER end the story yet.`);
       setStatus(`✍️ [1/4 Writer] Writing Chapter ${c + 1}/${chunkCount} (${finalScenes.length + 1}-${finalScenes.length + count}/${targetLines} lines)...`);
       const part = await writeBatch(count, actLabel, finalScenes);
       finalScenes.push(...part);
@@ -835,7 +835,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
 
     let loc = (s.location || "").toLowerCase().trim();
     // Detect explicit location transitions in dialogue so background changes cleanly and STAYS there!
-    if (/\b(room|kamra|kamre|ghar|bedroom|flat)\b/.test(txt)) loc = "room";
+    if (/\b(chalo\s+ghar|ghar\s+chalte|ghar\s+aa\s+gaye|ghar\s+pahunch|apne\s+kamre|bedroom\s+mein)\b/.test(txt)) loc = "room";
     else if (/\b(park|garden|ghaas|bench)\b/.test(txt)) loc = "park";
     else if (/\b(cafe|coffee|restaurant)\b/.test(txt)) loc = "cafe";
     else if (/\b(office|cabin|meeting)\b/.test(txt)) loc = "office";
@@ -1583,9 +1583,13 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
       ctx.fill();
       ctx.stroke();
     } else if (char === 'sister') {
-      // Twin ponytails for sister
-      ctx.beginPath(); ctx.arc(-44, -340, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(44, -340, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Distinct high twin ponytails with sky-blue hair ties for sister
+      ctx.beginPath(); ctx.arc(-58, -352, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(58, -352, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(-44, -344, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(44, -344, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.hair;
     } else {
       ctx.beginPath();
       ctx.moveTo(-48, -310);
