@@ -46,7 +46,12 @@ FEMALE_ROLES = {"gf", "gf2", "mom", "bhabhi", "sister"}
 
 # Common English/Hinglish words mapped to clean Devanagari phonetics so zero gibberish occurs
 PHONETIC_MAP = {
-    "ai": "ए आई", "software": "सॉफ्टवेयर", "accurate": "एक्यूरेट", "ekdum": "एकदम",
+    "ai": "ए आई",
+    "free": "फ्री", "will": "विल", "choice": "चॉइस", "destiny": "डेस्टिनी",
+    "quantum": "क्वांटम", "gravity": "ग्रैविटी", "multiverse": "मल्टीवर्स",
+    "reality": "रियलिटी", "theory": "थ्योरी", "logic": "लॉजिक", "loop": "लूप",
+    "future": "फ्यूचर", "past": "पास्ट", "present": "प्रेजेंट", "timeline": "टाइमलाइन",
+    "bootstrap": "बूटस्ट्रैप", "twin": "ट्विन", "wormhole": "वर्महोल", "space": "स्पेस", "software": "सॉफ्टवेयर", "accurate": "एक्यूरेट", "ekdum": "एकदम",
     "park": "पार्क", "girlfriend": "गर्लफ्रेंड", "gf": "जी एफ", "boyfriend": "बॉयफ्रेंड",
     "romantic": "रोमांटिक", "scene": "सीन", "plan": "प्लान", "idea": "आइडिया",
     "phone": "फ़ोन", "mobile": "मोबाइल", "camera": "कैमरा", "video": "वीडियो",
@@ -69,6 +74,7 @@ def normalize_for_hindi_tts(text):
     t = re.sub(r'([A-Za-z\u0900-\u097F])(\d)', r'\1 \2', t)
     t = re.sub(r'(\d)([A-Za-z\u0900-\u097F])', r'\1 \2', t)
     t = re.sub(r'\b(\d)\b', lambda m: DIGIT_HI.get(m.group(1), m.group(1)), t)
+    t = re.sub(r"[-–—_/]+", " ", t)
     t = t.replace("...", "। ").replace("..", "। ")
     def repl_word(m):
         w = m.group(0)
@@ -139,7 +145,13 @@ class Handler(BaseHTTPRequestHandler):
             gen_cfg.phoneme_codepoints = [[ord(c) for c in ipa]]
 
             audio = engine.generate(spoken, config=gen_cfg)
-            wav_bytes = samples_to_wav_bytes(audio.samples, audio.sample_rate)
+            samples = np.array(audio.samples, dtype=np.float32)
+            word_count = max(1, len(spoken.split()))
+            max_allowed_sec = max(2.8, word_count * 0.58)
+            if len(samples) / float(audio.sample_rate) > max_allowed_sec:
+                print(f"⚠️ Clamping runaway audio ({len(samples)/audio.sample_rate:.1f}s -> {max_allowed_sec:.1f}s)")
+                samples = samples[:int(max_allowed_sec * audio.sample_rate)]
+            wav_bytes = samples_to_wav_bytes(samples, audio.sample_rate)
             tag = "FEMALE-Priyamvada" if is_fem else "MALE-Rohan"
             print(f"✅ [{char} -> {tag}] {spoken[:36]}... ({len(wav_bytes)}B)")
 

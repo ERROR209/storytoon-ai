@@ -2,7 +2,7 @@ window.onerror = function(msg, src, line) {
   const sb = document.getElementById('statusBar');
   if (sb) sb.textContent = '[JS Error L' + line + '] ' + msg;
 };
-const APP_VERSION = 'v69.0';
+const APP_VERSION = 'v70.0';
 
 function startAmbientBGMAndSFX(audioCtx, destNode) {
   const toggle = document.getElementById("bgmToggle");
@@ -73,7 +73,7 @@ const downloadLink = document.getElementById('downloadLink');
 
 const VALID_LOCATIONS = ['room', 'cafe', 'college', 'office', 'park', 'street', 'hospital', 'gym', 'club', 'hotel', 'lab'];
 const FEMALE_ROLES = ['mom', 'bhabhi', 'gf', 'gf2', 'sister'];
-const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\s*finale|setup|twist|ending|the\s*end|fin|part\s*\d+|hook)$/i;
+const INTERNAL_PUNCH_LABELS = /^(act\s*\d+|scene\s*\d+|intro|outro|climax|grand\s*finale|setup|twist|ending|the\s*end|fin|part\s*\d+|hook|final\s*mystery|final\s*sach|chapter\s*\d+)$/i;
 
 const randomTopics = [
   "Grandfather Paradox kya hota hai — agar koi past mein jaakar apne dada ji ko rok de toh kya hoga?",
@@ -198,8 +198,11 @@ const CHARACTER_PROFILES = {
 };
 
 function repairSubtitleText(raw) {
+  const devMap = { "ब": "b", "म": "m", "क": "k", "त": "t", "न": "n", "र": "r", "ल": "l", "स": "s", "प": "p", "ह": "h", "य": "y", "ग": "g", "ज": "j", "द": "d", "व": "v", "ा": "a", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo", "े": "e", "ै": "ai", "ो": "o", "ौ": "au" };
   return String(raw || "")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([a-zA-Z])([ऀ-ॿ])/g, (_, a, b) => a + (devMap[b] || ""))
+    .replace(/([ऀ-ॿ])([a-zA-Z])/g, (_, a, b) => (devMap[a] || "") + b)
     .replace(/\bM\s+(mummy|mom|maine|main|mujhe|mere|meri)\b/gi, "Main $1")
     .replace(/\bgng\b/gi, "gang")
     .replace(/\bpls\b/gi, "please")
@@ -686,7 +689,7 @@ Return ONLY a JSON array of ${lineCount} scene objects:
       const actLabel = c === 0
         ? `Write Act 1 (Setup & Hook on "${topic}") ONLY. Do NOT finish the story.`
         : (c === chunkCount - 1
-          ? `Write the Final Conclusion & Ending Punchline ONLY. Resolve the conflict completely in these final lines.`
+          ? `Write the Final Conclusion & Ending Punchline ONLY. Resolve the conflict cleanly in these final lines (do NOT repeat goodbye/conclusion multiple times).`
           : `Write Chapter ${c + 1}/${chunkCount} — advance the plot to a brand-new turning point or twist. STRICTLY FORBIDDEN to repeat arguments, threats, or jokes from earlier chapters, and NEVER end the story yet.`);
       setStatus(`✍️ [1/4 Writer] Writing Chapter ${c + 1}/${chunkCount} (${finalScenes.length + 1}-${finalScenes.length + count}/${targetLines} lines)...`);
       const part = await writeBatch(count, actLabel, finalScenes);
@@ -921,7 +924,7 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     if (!rx[s.char]) rx[s.char] = s.emotion || "normal";
 
     if (isQuestionOrConcept && !isGenuineFearOrPanic) {
-      if (rx[s.char] === "sweat" || rx[s.char] === "shocked") {
+      if (["sweat", "shocked", "crying"].includes(rx[s.char])) {
         rx[s.char] = txt.includes("?") ? "thinking" : "curious";
       }
     }
@@ -930,8 +933,10 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
       if (role === s.char) return;
       if (role === "mom" || role === "villain") {
         rx[role] = isGenuineFearOrPanic ? "angry" : (rx[role] || "normal");
+      } else if (isQuestionOrConcept && !isGenuineFearOrPanic) {
+        rx[role] = (role === s.cast[0]) ? "thinking" : "curious";
       } else if (!rx[role]) {
-        rx[role] = isQuestionOrConcept ? "curious" : (isGenuineFearOrPanic ? "sweat" : (s.otherEmotion || "normal"));
+        rx[role] = isGenuineFearOrPanic ? "sweat" : (s.otherEmotion || "normal");
       }
     });
 
@@ -951,7 +956,8 @@ function runContinuityAndCostumeSupervisor(directedScenes, topicHint = "") {
     }
 
     if (s.prop === "phone" && !/\b(phone|mobile|reel|video|game|call|password|message|chat|upi|scan)\b/.test(txt)) s.prop = "none";
-    if (s.prop === "chai" && !/\b(ye lo chai|garam chai|ek cup chai|chai piyo|coffee piyo|sip)\b/.test(txt)) s.prop = "none";
+    if (/\b(chai ka cup|garam chai|ek cup chai|chai piyo|coffee piyo)\b/.test(txt)) s.prop = "chai";
+    else if (s.prop === "chai" && !/\b(ye lo chai|sip)\b/.test(txt)) s.prop = "none";
 
     return s;
   });
@@ -1914,8 +1920,8 @@ function drawPastelCharacter(char, emotion, gesture, talkAmt, footX, groundY, sc
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-9, mouthY - 5, 18, 4);
     } else {
-      const h = 4 + talkAmt * 11;
-      const w = 9 + (1 - talkAmt) * 5;
+      const h = 3.5 + talkAmt * 7.5;
+      const w = 11 + talkAmt * 3.5;
       ctx.fillStyle = '#881337';
       ctx.beginPath(); ctx.ellipse(0, mouthY, w, h, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
@@ -2257,32 +2263,7 @@ async function fetchBackendRealisticTTS(scene, provider = 'edge', isLast = false
   if (provider === "neural") {
     try {
       const lCtrl = new AbortController();
-      const lTimer = setTimeout(() => lCtrl.abort(), 8000);
-      const lRes = await fetch("http://127.0.0.1:5050/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: lCtrl.signal,
-        body: JSON.stringify({
-          text: prepareTextForTTS(scene.text).ttsText,
-          ttsHindi: scene.ttsText ? prepareTextForTTS(scene.ttsText).ttsText : "",
-          char: scene.char,
-          emotion: scene.emotion || "normal"
-        })
-      });
-      clearTimeout(lTimer);
-      if (lRes.ok) {
-        const lArr = await lRes.arrayBuffer();
-        if (lArr.byteLength > 600) {
-          const dec = await audioCtx.decodeAudioData(lArr);
-          return trimDeadSilence(dec, isLast);
-        }
-      }
-    } catch {}
-  }
-  if (provider === "neural") {
-    try {
-      const lCtrl = new AbortController();
-      const lTimer = setTimeout(() => lCtrl.abort(), 8000);
+      const lTimer = setTimeout(() => lCtrl.abort(), 2500);
       const lRes = await fetch("http://127.0.0.1:5050/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2624,8 +2605,8 @@ function playAudioOnce(audioBuffer, onStartedCallback = null, charRole = (curren
 
     // Real Multi-Band Vocal Tract Formant & Chest Filter (Converts female TTS into natural Male vs Female voices)
     const charFX = {
-      hero:    { detune: -25,  rate: 1.02, chestFreq: 140, chestGain: 3.5,  formantCutFreq: 950,  formantCutGain: -1.5, clarityFreq: 2400, clarityGain: 2.5,  lpfFreq: 7500 },
-      bro:     { detune: 35,   rate: 1.06, chestFreq: 175, chestGain: 1.5,  formantCutFreq: 1050, formantCutGain: 0.0,  clarityFreq: 2900, clarityGain: 3.5,  lpfFreq: 8000 },
+      hero:    { detune: -60,  rate: 1.00, chestFreq: 135, chestGain: 4.5,  formantCutFreq: 950,  formantCutGain: -1.5, clarityFreq: 2400, clarityGain: 2.5,  lpfFreq: 7500 },
+      bro:     { detune: 85,   rate: 1.07, chestFreq: 190, chestGain: 1.0,  formantCutFreq: 1050, formantCutGain: 0.0,  clarityFreq: 2900, clarityGain: 3.5,  lpfFreq: 8000 },
       villain: { detune: -95,  rate: 0.97, chestFreq: 120, chestGain: 5.5,  formantCutFreq: 900,  formantCutGain: -2.5, clarityFreq: 2000, clarityGain: 2.0,  lpfFreq: 6500 },
       npc:     { detune: -45,  rate: 1.00, chestFreq: 150, chestGain: 2.5,  formantCutFreq: 980,  formantCutGain: -1.0, clarityFreq: 2500, clarityGain: 2.0,  lpfFreq: 7200 },
       gf:      { detune: 15,   rate: 1.03, chestFreq: 220, chestGain: 1.0,  formantCutFreq: 800,  formantCutGain: 0.0,  clarityFreq: 3100, clarityGain: 3.0,  lpfFreq: 8500 },

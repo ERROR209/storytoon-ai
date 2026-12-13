@@ -73,7 +73,7 @@ export default async function handler(req, res) {
   let lastErr = 'All keys exhausted';
 
   try {
-    const fastModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+    const fastModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     for (const key of rawKeys) {
       for (const model of fastModels) {
         try {
