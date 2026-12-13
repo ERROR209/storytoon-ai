@@ -185,6 +185,28 @@ function stripRepetitiveBhai(str, idx) {
     .trim();
 }
 
+const CHARACTER_PROFILES = {
+  hero:    { gender: "M", label: "Hero",      entryRegex: null },
+  bro:     { gender: "M", label: "Dost",      entryRegex: /\b(dost|bro|rahul|rohit)\b.*\b(aa\s*gaya|aa\s*raha|entry|saamne)\b/ },
+  villain: { gender: "M", label: "Boss/Papa", entryRegex: /\b(papa|dad|boss|sir|police|inspector|uncle)\b.*\b(aa\s*gaye|aa\s*gaya|aa\s*rahe|khade|saamne|entry|pakad)\b|\b(aa\s*gaye|aa\s*gaya|aa\s*rahe)\s*(papa|dad|boss|police)\b/ },
+  npc:     { gender: "M", label: "Stranger",  entryRegex: /\b(waiter|guard|doctor|scientist)\b.*\b(aa\s*gaya|aa\s*raha|saamne)\b/ },
+  gf:      { gender: "F", label: "GF",        entryRegex: /\b(girlfriend|gf|anjali|riya|priya)\b.*\b(aa\s*gayi|aa\s*rahi|saamne|entry)\b/ },
+  gf2:     { gender: "F", label: "GF2",       entryRegex: null },
+  sister:  { gender: "F", label: "Sister",    entryRegex: /\b(behen|sister|didi)\b.*\b(aa\s*gayi|aa\s*rahi|saamne|entry)\b/ },
+  mom:     { gender: "F", label: "Mummy",     entryRegex: /\b(mummy|mom|maa|aunty|belan)\b.*\b(aa\s*gayi|aa\s*gyi|aa\s*rahi|khadi|saamne|entry|darwaza|bulati|bula\s*rahi)\b|\b(aa\s*gayi|aa\s*rahi|saamne\s*khadi)\s*(mummy|mom|maa)\b/ },
+  bhabhi:  { gender: "F", label: "Bhabhi",    entryRegex: /\b(bhabhi)\b.*\b(aa\s*gayi|aa\s*rahi|saamne)\b/ }
+};
+
+function repairSubtitleText(raw) {
+  return String(raw || "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/\bM\s+(mummy|mom|maine|main|mujhe|mere|meri)\b/gi, "Main $1")
+    .replace(/\bgng\b/gi, "gang")
+    .replace(/\bpls\b/gi, "please")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function sanitizePunchText(p) {
   const raw = String(p || '').replace(/[\u201C\u201D"]/g, '').trim();
   if (!raw || INTERNAL_PUNCH_LABELS.test(raw)) return '';
